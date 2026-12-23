@@ -60,15 +60,15 @@ export default function SuperAdminDashboard() {
             {recentClients.map((c) => (
               <div
                 key={c._id}
-                className="py-3 px-2 rounded-xl hover:bg-slate-50 flex items-center justify-between transition-colors"
+                className="py-3 px-2 rounded-xl hover:bg-slate-50 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 transition-colors"
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                   <div className="h-9 w-9 rounded-xl bg-[#5A010E] text-[#F5C542] flex items-center justify-center text-xs font-bold shrink-0">
                     {c.businessName?.charAt(0)?.toUpperCase() || 'C'}
                   </div>
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">{c.businessName}</p>
-                    <p className="text-xs text-slate-600">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900 truncate">{c.businessName}</p>
+                    <p className="text-xs text-slate-600 truncate">
                       {c.ownerName} • {c.businessType}
                     </p>
                   </div>

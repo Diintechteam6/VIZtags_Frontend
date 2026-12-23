@@ -242,7 +242,7 @@ export default function InventoryPage() {
 
           {verificationResult && (
             <div className="space-y-3 pt-2 border-t border-slate-100">
-              <div className="grid grid-cols-4 gap-2 text-center text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
                 <div className="rounded-lg bg-slate-50 p-2">
                   <span className="block text-slate-500">Expected</span>
                   <span className="text-base font-bold">{verificationResult.summary.expectedTotal}</span>

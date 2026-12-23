@@ -77,7 +77,7 @@ export default function Layout({ children }) {
   const navItems = navByRole[user?.role] || [];
 
   return (
-    <div className="h-screen overflow-hidden flex bg-white font-sans text-slate-900">
+    <div className="h-[100dvh] overflow-hidden flex bg-white font-sans text-slate-900">
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
@@ -204,16 +204,17 @@ export default function Layout({ children }) {
 
       {/* Main Content (Soft off-white #FAFAF9 main bg + black text) */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-y-auto bg-[#FAFAF9] text-slate-900">
-        <header className="h-16 bg-[#F2E6D4] border-b border-[#5A010E]/15 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-20">
-          <div className="flex items-center gap-3">
+        <header className="h-16 bg-[#F2E6D4] border-b border-[#5A010E]/15 px-3 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-20 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               onClick={() => setSidebarOpen(true)}
-              className="lg:hidden rounded-lg p-2 text-[#5A010E] hover:bg-white/60"
+              className="lg:hidden rounded-lg p-2 text-[#5A010E] hover:bg-white/60 shrink-0"
+              aria-label="Open menu"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div>
-              <h2 className="text-sm font-bold text-[#5A010E]">
+            <div className="min-w-0">
+              <h2 className="text-xs sm:text-sm font-bold text-[#5A010E] truncate">
                 {user?.role === 'client' && user?.clientId?.businessName
                   ? user.clientId.businessName
                   : user?.role === 'superadmin'

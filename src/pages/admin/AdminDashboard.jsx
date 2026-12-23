@@ -53,14 +53,14 @@ export default function AdminDashboard() {
           </div>
           <div className="p-4 divide-y divide-slate-100 bg-white">
             {clients.map((c) => (
-              <div key={c._id} className="py-3 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">{c.businessName}</p>
-                  <p className="text-xs text-slate-500">
+              <div key={c._id} className="py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-900 truncate">{c.businessName}</p>
+                  <p className="text-xs text-slate-500 truncate">
                     {c.ownerName} • {c.businessType}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <StatusBadge status={c.status} />
                   <button
                     onClick={() => {
