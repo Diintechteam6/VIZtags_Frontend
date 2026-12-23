@@ -1,0 +1,95 @@
+import axios from 'axios';
+
+const API_URL = import.meta.env.VITE_API_URL || '/api/v1';
+
+export const TOKEN_KEYS = {
+  superadmin: {
+    access: 'viztags_superadmin_token',
+    refresh: 'viztags_superadmin_refresh_token',
+    user: 'viztags_superadmin_user',
+  },
+  admin: {
+    access: 'viztags_admin_token',
+    refresh: 'viztags_admin_refresh_token',
+    user: 'viztags_admin_user',
+  },
+  client: {
+    access: 'viztags_client_token',
+    refresh: 'viztags_client_refresh_token',
+    user: 'viztags_client_user',
+  },
+};
+
+export function getActivePanelRole() {
+  const path = window.location.pathname;
+  if (path.startsWith('/superadmin')) return 'superadmin';
+  if (path.startsWith('/admin')) return 'admin';
+  if (path.startsWith('/client')) {
+    if (localStorage.getItem(TOKEN_KEYS.client.access)) return 'client';
+    if (localStorage.getItem(TOKEN_KEYS.admin.access)) return 'admin';
+    return 'client';
+  }
+  return 'client';
+}
+
+const api = axios.create({
+  baseURL: API_URL,
+  timeout: 8000,
+  headers: { 'Content-Type': 'application/json' },
+});
+
+api.interceptors.request.use((config) => {
+  const role = config._panelRole || getActivePanelRole();
+  const keys = TOKEN_KEYS[role];
+
+  if (!config.headers.Authorization && keys) {
+    const token = localStorage.getItem(keys.access);
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  }
+
+  if (role === 'admin') {
+    const activeClientId = localStorage.getItem('viztags_admin_active_client_id');
+    if (activeClientId) {
+      config.headers['x-client-id'] = activeClientId;
+    }
+  } else if (role === 'client') {
+    const clientId = localStorage.getItem('viztags_client_id');
+    if (clientId) {
+      config.headers['x-client-id'] = clientId;
+    }
+  }
+
+  return config;
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error.config;
+    if (error.response?.status === 401 && !originalRequest._retry && !originalRequest._skipRefresh) {
+      originalRequest._retry = true;
+      const role = originalRequest._panelRole || getActivePanelRole();
+      const keys = TOKEN_KEYS[role];
+      const refreshToken = keys ? localStorage.getItem(keys.refresh) : null;
+
+      if (refreshToken) {
+        try {
+          const { data } = await axios.post(`${API_URL}/auth/refresh`, { refreshToken });
+          localStorage.setItem(keys.access, data.accessToken);
+          localStorage.setItem(keys.refresh, data.refreshToken);
+          originalRequest.headers.Authorization = `Bearer ${data.accessToken}`;
+          return api(originalRequest);
+        } catch {
+          localStorage.removeItem(keys.access);
+          localStorage.removeItem(keys.refresh);
+          window.location.href = `/${role}/login`;
+        }
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
+export default api;

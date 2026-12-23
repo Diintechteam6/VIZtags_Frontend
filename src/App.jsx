@@ -1,0 +1,75 @@
+import React from 'react';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import Layout from './components/Layout';
+import { LoadingSpinner } from './components/Common';
+
+import LoginPage from './pages/LoginPage';
+import LandingPage from './pages/LandingPage';
+import SuperAdminLoginPage from './pages/superadmin/SuperAdminLoginPage';
+import SuperAdminDashboard from './pages/superadmin/SuperAdminDashboard';
+import SuperAdminClients from './pages/superadmin/SuperAdminClients';
+import SuperAdminAdmins from './pages/superadmin/SuperAdminAdmins';
+import SuperAdminSettings from './pages/superadmin/SuperAdminSettings';
+import AdminLoginPage from './pages/admin/AdminLoginPage';
+import AdminDashboard from './pages/admin/AdminDashboard';
+import AdminClients from './pages/admin/AdminClients';
+import ClientLoginPage from './pages/client/ClientLoginPage';
+import ClientDashboard from './pages/client/ClientDashboard';
+import ProductsPage from './pages/client/ProductsPage';
+import RfidTagsPage from './pages/client/RfidTagsPage';
+import PrintingPage from './pages/client/PrintingPage';
+import ScanningPage from './pages/client/ScanningPage';
+import InventoryPage from './pages/client/InventoryPage';
+import ReportsPage from './pages/client/ReportsPage';
+import NotificationsPage from './pages/client/NotificationsPage';
+import BusinessSettingsPage from './pages/client/BusinessSettingsPage';
+
+function ProtectedRoute({ children, allowedRoles, loginPath = '/login' }) {
+  const { sessions, loading } = useAuth();
+  if (loading) return <LoadingSpinner text="Authenticating..." />;
+
+  const activeUser = allowedRoles.map((r) => sessions[r]).find(Boolean) || null;
+  if (!activeUser) return <Navigate to={loginPath} replace />;
+
+  return <Layout>{children}</Layout>;
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/superadmin/login" element={<SuperAdminLoginPage />} />
+          <Route path="/admin/login" element={<AdminLoginPage />} />
+          <Route path="/client/login" element={<ClientLoginPage />} />
+
+          {/* Super Admin */}
+          <Route path="/superadmin" element={<ProtectedRoute allowedRoles={['superadmin']} loginPath="/superadmin/login"><SuperAdminDashboard /></ProtectedRoute>} />
+          <Route path="/superadmin/clients" element={<ProtectedRoute allowedRoles={['superadmin']} loginPath="/superadmin/login"><SuperAdminClients /></ProtectedRoute>} />
+          <Route path="/superadmin/admins" element={<ProtectedRoute allowedRoles={['superadmin']} loginPath="/superadmin/login"><SuperAdminAdmins /></ProtectedRoute>} />
+          <Route path="/superadmin/settings" element={<ProtectedRoute allowedRoles={['superadmin']} loginPath="/superadmin/login"><SuperAdminSettings /></ProtectedRoute>} />
+
+          {/* Admin */}
+          <Route path="/admin" element={<ProtectedRoute allowedRoles={['admin']} loginPath="/admin/login"><AdminDashboard /></ProtectedRoute>} />
+          <Route path="/admin/clients" element={<ProtectedRoute allowedRoles={['admin']} loginPath="/admin/login"><AdminClients /></ProtectedRoute>} />
+
+          {/* Client & Authorized Admin Operations */}
+          <Route path="/client" element={<ProtectedRoute allowedRoles={['client']} loginPath="/client/login"><ClientDashboard /></ProtectedRoute>} />
+          <Route path="/client/products" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ProductsPage /></ProtectedRoute>} />
+          <Route path="/client/rfid-tags" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><RfidTagsPage /></ProtectedRoute>} />
+          <Route path="/client/printing" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><PrintingPage /></ProtectedRoute>} />
+          <Route path="/client/scanning" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ScanningPage /></ProtectedRoute>} />
+          <Route path="/client/inventory" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><InventoryPage /></ProtectedRoute>} />
+          <Route path="/client/reports" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ReportsPage /></ProtectedRoute>} />
+          <Route path="/client/notifications" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><NotificationsPage /></ProtectedRoute>} />
+          <Route path="/client/settings" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><BusinessSettingsPage /></ProtectedRoute>} />
+
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
