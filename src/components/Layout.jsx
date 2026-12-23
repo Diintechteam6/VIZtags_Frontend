@@ -81,18 +81,18 @@ export default function Layout({ children }) {
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-30 bg-[#5A010E]/40 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-40 bg-[#5A010E]/40 backdrop-blur-xs lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
-      {/* 60% Oxblood (#5A010E) Sidebar + 30% Oat (#F2E6D4) Header + 10% Sun (#F5C542) Accents + White Child */}
+      {/* Fixed-height Sidebar (never scrolls away on mobile or desktop) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-[#5A010E] text-[#F2E6D4] flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 h-[100dvh] w-64 bg-[#5A010E] text-[#F2E6D4] flex flex-col overflow-hidden transition-transform duration-200 lg:static lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex items-center justify-between h-16 px-5 border-b border-white/10">
+        <div className="flex items-center justify-between h-16 px-5 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F5C542] text-[#5A010E] shadow-sm">
               <Radio className="h-5 w-5" />
@@ -202,9 +202,9 @@ export default function Layout({ children }) {
         </div>
       </aside>
 
-      {/* Main Content (Soft off-white #FAFAF9 main bg + black text) */}
-      <div className="flex-1 flex flex-col min-w-0 h-full overflow-y-auto bg-[#FAFAF9] text-slate-900">
-        <header className="h-16 bg-[#F2E6D4] border-b border-[#5A010E]/15 px-3 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-20 shrink-0">
+      {/* Main Content: Header stays locked at top, ONLY <main> scrolls */}
+      <div className="flex-1 flex flex-col min-w-0 h-[100dvh] overflow-hidden bg-[#FAFAF9] text-slate-900">
+        <header className="h-16 bg-[#F2E6D4] border-b border-[#5A010E]/15 px-3 sm:px-6 flex items-center justify-between gap-2 shrink-0 z-20">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               onClick={() => setSidebarOpen(true)}
@@ -234,13 +234,16 @@ export default function Layout({ children }) {
                 <Bell className="h-5 w-5" />
               </Link>
             )}
-            <span className="inline-flex items-center rounded-full bg-[#F5C542] border border-[#5A010E]/15 px-3 py-1 text-xs font-bold text-[#5A010E] capitalize shadow-xs">
+            <span className="inline-flex items-center rounded-full bg-[#F5C542] border border-[#5A010E]/15 px-2 py-0.5 text-[10px] sm:px-3 sm:py-1 sm:text-xs font-bold text-[#5A010E] capitalize shadow-xs shrink-0">
               {user?.role}
             </span>
           </div>
         </header>
 
-        <main key={activeClientId || 'default'} className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main
+          key={activeClientId || 'default'}
+          className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto"
+        >
           {children}
         </main>
       </div>

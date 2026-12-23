@@ -26,10 +26,10 @@ export default function ClientDashboard() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+          <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight whitespace-nowrap">
             Business Inventory Dashboard
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-xs sm:text-sm text-slate-600">
             Real-time overview of products, RFID tags, and stock alerts
           </p>
         </div>
@@ -40,7 +40,7 @@ export default function ClientDashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
           title="Total Products"
           value={stats.totalProducts}

@@ -78,36 +78,36 @@ export default function RfidTagsPage() {
   if (loading) return <LoadingSpinner />;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">RFID Tag Management</h1>
+        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">RFID Tag Management</h1>
       </div>
 
       <ErrorAlert message={error} onClose={() => setError('')} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
         {/* Generate EPCs */}
-        <div className="card p-5 space-y-3">
+        <div className="card p-4 sm:p-5 space-y-3">
           <h2 className="text-base font-semibold text-slate-900">Generate Unique EPC Identifiers</h2>
           <p className="text-xs text-slate-500">Create GS1-compatible 96-bit UHF Gen2 hex EPCs ready for assignment or encoding</p>
-          <div className="flex flex-wrap items-end gap-3 pt-1">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-end gap-3 pt-1">
             <div>
-              <label className="text-xs font-medium text-slate-700">Quantity</label>
+              <label className="text-xs font-medium text-slate-700 block">Quantity</label>
               <input
                 type="number"
                 min={1}
                 max={100}
                 value={genCount}
                 onChange={(e) => setGenCount(Number(e.target.value))}
-                className="input-field mt-1 w-24"
+                className="input-field mt-1 w-full sm:w-24"
               />
             </div>
             <div>
-              <label className="text-xs font-medium text-slate-700">Tag Type</label>
+              <label className="text-xs font-medium text-slate-700 block">Tag Type</label>
               <select
                 value={assignForm.tagType}
                 onChange={(e) => setAssignForm({ ...assignForm, tagType: e.target.value })}
-                className="input-field mt-1"
+                className="input-field mt-1 w-full"
               >
                 <option>Passive UHF</option>
                 <option>HF</option>
@@ -116,21 +116,21 @@ export default function RfidTagsPage() {
                 <option>Semi-passive</option>
               </select>
             </div>
-            <button onClick={handleGenerate} className="btn-primary">
+            <button onClick={handleGenerate} className="btn-primary col-span-2 w-full sm:w-auto justify-center">
               <Sparkles className="h-4 w-4" /> Generate Tags
             </button>
           </div>
         </div>
 
         {/* Assign Tag */}
-        <div className="card p-5 space-y-3">
+        <div className="card p-4 sm:p-5 space-y-3">
           <h2 className="text-base font-semibold text-slate-900">Assign RFID Tag to Product</h2>
           <form onSubmit={handleAssign} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
             <div>
-              <label className="text-xs font-medium text-slate-700">Product *</label>
+              <label className="text-xs font-medium text-slate-700 block">Product *</label>
               <select
                 required
-                className="input-field mt-1"
+                className="input-field mt-1 w-full"
                 value={assignForm.productId}
                 onChange={(e) => setAssignForm({ ...assignForm, productId: e.target.value })}
               >
@@ -143,24 +143,74 @@ export default function RfidTagsPage() {
               </select>
             </div>
             <div>
-              <label className="text-xs font-medium text-slate-700">EPC Hex *</label>
+              <label className="text-xs font-medium text-slate-700 block">EPC Hex *</label>
               <input
                 required
                 placeholder="E280..."
-                className="input-field mt-1 font-mono uppercase"
+                className="input-field mt-1 w-full font-mono uppercase"
                 value={assignForm.EPC}
                 onChange={(e) => setAssignForm({ ...assignForm, EPC: e.target.value })}
               />
             </div>
-            <button type="submit" className="btn-primary">
+            <button type="submit" className="btn-primary w-full sm:w-auto justify-center">
               <Link2 className="h-4 w-4" /> Assign Tag
             </button>
           </form>
         </div>
       </div>
 
-      {/* Tags Table */}
-      <div className="card overflow-x-auto">
+      {/* Mobile Tags Card View (Zero Horizontal Scroll) */}
+      <div className="md:hidden space-y-3">
+        {tags.map((t) => (
+          <div key={t._id} className="card p-4 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <span className="text-[10px] uppercase text-slate-400 block">EPC Identifier</span>
+                <p className="font-mono text-xs font-semibold text-slate-900 break-all">{t.EPC}</p>
+              </div>
+              <StatusBadge status={t.status} />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-slate-100">
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Type</span>
+                <span className="font-medium text-slate-800">{t.tagType}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Assigned At</span>
+                <span className="text-slate-600">{t.assignedAt ? new Date(t.assignedAt).toLocaleDateString() : '—'}</span>
+              </div>
+              <div className="col-span-2">
+                <span className="text-[10px] uppercase text-slate-400 block">Assigned Product</span>
+                {t.productId ? (
+                  <span className="font-medium text-slate-800">
+                    {t.productId.productName} <span className="text-slate-400 font-mono">({t.productId.SKU})</span>
+                  </span>
+                ) : (
+                  <span className="text-slate-400">Unassigned</span>
+                )}
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+              {t.status === 'active' && (
+                <button
+                  onClick={() => setReplaceModal(t)}
+                  className="btn-secondary py-1 px-2.5 text-xs"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Replace
+                </button>
+              )}
+              <button onClick={() => viewHistory(t._id)} className="btn-secondary py-1 px-2.5 text-xs">
+                <History className="h-3.5 w-3.5" /> History
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Tags Table */}
+      <div className="hidden md:block card overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
             <tr>

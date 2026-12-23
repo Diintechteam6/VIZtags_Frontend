@@ -75,19 +75,65 @@ export default function SuperAdminClients() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Client Businesses</h1>
-          <p className="text-sm text-slate-500">Create, assign admins, and manage multi-tenant client accounts</p>
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Client Businesses</h1>
+          <p className="text-xs sm:text-sm text-slate-500">Create, assign admins, and manage multi-tenant client accounts</p>
         </div>
-        <button onClick={() => setShowModal(true)} className="btn-primary">
-          <Plus className="h-4 w-4" /> Add Client Business
+        <button
+          onClick={() => setShowModal(true)}
+          className="btn-primary px-3 py-1.5 text-xs sm:px-4 sm:py-2.5 sm:text-sm"
+        >
+          <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> Add Client
         </button>
       </div>
 
       <ErrorAlert message={error} onClose={() => setError('')} />
 
-      <div className="card overflow-x-auto">
+      {/* Mobile Card View (Zero Horizontal Scroll) */}
+      <div className="md:hidden space-y-3">
+        {clients.map((c) => (
+          <div key={c._id} className="card p-4 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-bold text-sm text-slate-900 truncate">{c.businessName}</p>
+                <p className="text-xs text-slate-500 truncate">{c.email}</p>
+              </div>
+              <StatusBadge status={c.status} />
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 pt-2 border-t border-slate-100">
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Owner</span>
+                <span className="font-medium text-slate-800">{c.ownerName}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Type</span>
+                <span className="font-medium text-slate-800">{c.businessType}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Admin</span>
+                <span className="font-medium text-slate-800">{c.assignedAdminId?.name || 'Unassigned'}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Locations</span>
+                <span className="font-medium text-slate-800">{c.multiLocationEnabled ? 'Enabled' : 'Single Store'}</span>
+              </div>
+            </div>
+            <div className="pt-2 border-t border-slate-100 flex justify-end">
+              <button
+                onClick={() => toggleStatus(c)}
+                className="btn-secondary py-1 px-2.5 text-xs"
+              >
+                <Power className="h-3.5 w-3.5" />
+                {c.status === 'active' ? 'Deactivate' : 'Activate'}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Table View */}
+      <div className="hidden md:block card overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
             <tr>

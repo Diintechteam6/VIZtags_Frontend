@@ -131,29 +131,32 @@ export default function ScanningPage() {
   if (loading) return <LoadingSpinner />;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-5 sm:space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">RFID Scanner & Sessions</h1>
-          <p className="text-sm text-slate-500">
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">RFID Scanner & Sessions</h1>
+          <p className="text-xs sm:text-sm text-slate-500">
             Connect RFID readers, capture tag reads with duplicate filtering, and detect unknown tags
           </p>
         </div>
-        <button onClick={() => setShowReaderModal(true)} className="btn-secondary">
-          <Plus className="h-4 w-4" /> Register Reader
+        <button
+          onClick={() => setShowReaderModal(true)}
+          className="btn-secondary px-3 py-1.5 text-xs sm:px-4 sm:py-2.5 sm:text-sm whitespace-nowrap"
+        >
+          <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> Register Reader
         </button>
       </div>
 
       <ErrorAlert message={error} onClose={() => setError('')} />
 
       {/* Active Session or Start Control */}
-      <div className="card p-5">
+      <div className="card p-4 sm:p-5">
         {!activeSession ? (
-          <div className="flex flex-wrap items-end gap-4">
-            <div className="flex-1 min-w-[200px]">
-              <label className="text-xs font-medium text-slate-700">Select RFID Reader</label>
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end gap-3 sm:gap-4">
+            <div className="flex-1 min-w-0 sm:min-w-[200px]">
+              <label className="text-xs font-medium text-slate-700 block">Select RFID Reader</label>
               <select
-                className="input-field mt-1"
+                className="input-field mt-1 w-full"
                 value={selectedReader}
                 onChange={(e) => setSelectedReader(e.target.value)}
               >
@@ -165,9 +168,9 @@ export default function ScanningPage() {
               </select>
             </div>
             <div>
-              <label className="text-xs font-medium text-slate-700">Session Type</label>
+              <label className="text-xs font-medium text-slate-700 block">Session Type</label>
               <select
-                className="input-field mt-1"
+                className="input-field mt-1 w-full"
                 value={sessionType}
                 onChange={(e) => setSessionType(e.target.value)}
               >
@@ -177,7 +180,7 @@ export default function ScanningPage() {
                 <option value="quick_scan">Quick Scan</option>
               </select>
             </div>
-            <button onClick={handleStartSession} disabled={!selectedReader} className="btn-primary">
+            <button onClick={handleStartSession} disabled={!selectedReader} className="btn-primary w-full sm:w-auto justify-center">
               <Play className="h-4 w-4" /> Start Scan Session
             </button>
           </div>
@@ -206,19 +209,42 @@ export default function ScanningPage() {
               </div>
             </div>
 
-            <form onSubmit={handleSubmitEpc} className="flex gap-2">
+            <form onSubmit={handleSubmitEpc} className="flex flex-col sm:flex-row gap-2">
               <input
                 placeholder="Enter or stream EPC hex (comma-separated for batch)..."
-                className="input-field font-mono uppercase"
+                className="input-field font-mono uppercase w-full"
                 value={epcInput}
                 onChange={(e) => setEpcInput(e.target.value)}
               />
-              <button type="submit" className="btn-primary shrink-0">
+              <button type="submit" className="btn-primary w-full sm:w-auto justify-center shrink-0">
                 <Send className="h-4 w-4" /> Submit Read
               </button>
             </form>
 
-            <div className="overflow-x-auto">
+            {/* Mobile Active Reads */}
+            <div className="md:hidden space-y-2.5">
+              {records.map((rec) => (
+                <div key={rec._id} className="rounded-xl border border-slate-200 p-3 space-y-1.5 bg-slate-50/50">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-mono text-xs font-semibold text-slate-900 break-all">{rec.EPC}</p>
+                    <StatusBadge status={rec.isUnknown ? 'missing' : 'matched'} />
+                  </div>
+                  <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-100">
+                    {rec.productId ? (
+                      <span className="font-medium text-slate-800 truncate">
+                        {rec.productId.productName} ({rec.productId.SKU})
+                      </span>
+                    ) : (
+                      <span className="text-rose-600 font-medium">Unregistered / Unknown Tag</span>
+                    )}
+                    <span className="text-slate-500 shrink-0 ml-2">Reads: {rec.readCount}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Active Reads */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                   <tr>
@@ -254,8 +280,42 @@ export default function ScanningPage() {
         )}
       </div>
 
-      {/* Session History */}
-      <div className="card overflow-x-auto">
+      {/* Mobile Session History (Zero Horizontal Scroll) */}
+      <div className="md:hidden space-y-3">
+        <h2 className="text-base font-semibold text-slate-900 px-1">Scan Session History</h2>
+        {sessions.map((s) => (
+          <div key={s._id} className="card p-4 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-bold text-sm text-slate-900 truncate">{s.readerId?.readerName || 'RFID Reader'}</p>
+                <p className="text-[11px] text-slate-400">{new Date(s.startedAt).toLocaleString()}</p>
+              </div>
+              <StatusBadge status={s.status} />
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-slate-100">
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Type</span>
+                <span className="font-medium capitalize text-slate-800">{s.sessionType.replace('_', ' ')}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Unique Tags</span>
+                <span className="font-semibold text-slate-800">{s.uniqueTagsCount}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Total Reads</span>
+                <span className="font-medium text-slate-800">{s.totalTagsRead}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Unknown</span>
+                <span className="font-semibold text-rose-600">{s.unknownTagsCount}</span>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Session History */}
+      <div className="hidden md:block card overflow-x-auto">
         <div className="px-4 py-3 border-b border-slate-200">
           <h2 className="text-base font-semibold text-slate-900">Scan Session History</h2>
         </div>

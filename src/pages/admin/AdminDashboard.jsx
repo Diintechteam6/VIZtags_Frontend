@@ -28,12 +28,12 @@ export default function AdminDashboard() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+        <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight whitespace-nowrap">
           Admin Operations Dashboard
         </h1>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard
           title="Assigned Clients"
           value={stats.assignedClientsCount}

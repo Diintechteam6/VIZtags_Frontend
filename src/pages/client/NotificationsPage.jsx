@@ -40,7 +40,7 @@ export default function NotificationsPage() {
     <div className="w-full space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Notifications</h1>
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Notifications</h1>
           <p className="text-sm text-slate-500"></p>
         </div>
         <button onClick={markAllRead} className="btn-secondary text-xs">

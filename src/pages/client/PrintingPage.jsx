@@ -95,22 +95,25 @@ export default function PrintingPage() {
   if (loading) return <LoadingSpinner />;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-5 sm:space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">RFID Sticker Printing & Encoding</h1>
-          <p className="text-sm text-slate-500">
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">RFID Sticker Printing & Encoding</h1>
+          <p className="text-xs sm:text-sm text-slate-500">
           </p>
         </div>
-        <button onClick={() => setShowPrinterModal(true)} className="btn-secondary">
-          <Plus className="h-4 w-4" /> Register Printer
+        <button
+          onClick={() => setShowPrinterModal(true)}
+          className="btn-secondary px-3 py-1.5 text-xs sm:px-4 sm:py-2.5 sm:text-sm whitespace-nowrap"
+        >
+          <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> Register Printer
         </button>
       </div>
 
       <ErrorAlert message={error} onClose={() => setError('')} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="card p-5 lg:col-span-2">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+        <div className="card p-4 sm:p-5 lg:col-span-2">
           <h2 className="text-base font-semibold text-slate-900 mb-4">Send Print & Encode Job</h2>
           <form onSubmit={handlePrintJob} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -168,7 +171,7 @@ export default function PrintingPage() {
               />
             </div>
             <div className="sm:col-span-2 flex justify-end">
-              <button type="submit" className="btn-primary">
+              <button type="submit" className="btn-primary w-full sm:w-auto justify-center">
                 <Printer className="h-4 w-4" /> Encode & Print Label
               </button>
             </div>
@@ -194,8 +197,51 @@ export default function PrintingPage() {
         </div>
       </div>
 
-      {/* Print History */}
-      <div className="card overflow-x-auto">
+      {/* Mobile Print History (Zero Horizontal Scroll) */}
+      <div className="md:hidden space-y-3">
+        <h2 className="text-base font-semibold text-slate-900 px-1">Print & Encoding History</h2>
+        {printJobs.map((job) => (
+          <div key={job._id} className="card p-4 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="font-bold text-sm text-slate-900 truncate">{job.productId?.productName}</p>
+                <p className="font-mono text-[11px] text-slate-500 break-all mt-0.5">{job.EPC}</p>
+              </div>
+              <StatusBadge status={job.status} />
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-xs pt-2 border-t border-slate-100">
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Format</span>
+                <span className="font-medium text-slate-800">{job.labelFormat}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Printer</span>
+                <span className="text-slate-700 truncate block">{job.printerId?.printerName || '—'}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Verified</span>
+                <span className="font-medium text-slate-800">{job.encodeVerified ? 'Yes' : 'No'}</span>
+              </div>
+            </div>
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+              <button
+                onClick={() => setZplPreview(job)}
+                className="btn-secondary py-1 px-2.5 text-xs"
+              >
+                <Code className="h-3.5 w-3.5" /> ZPL
+              </button>
+              {job.status === 'failed' && (
+                <button onClick={() => handleRetry(job._id)} className="btn-primary py-1 px-2.5 text-xs">
+                  <RotateCcw className="h-3.5 w-3.5" /> Retry
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Print History */}
+      <div className="hidden md:block card overflow-x-auto">
         <div className="px-4 py-3 border-b border-slate-200">
           <h2 className="text-base font-semibold text-slate-900">Print & Encoding History</h2>
         </div>

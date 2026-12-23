@@ -88,34 +88,57 @@ export default function ReportsPage() {
   if (loading) return <LoadingSpinner />;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Reports & Audit Logs</h1>
-        <p className="text-sm text-slate-500"></p>
+        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Reports & Audit Logs</h1>
+        <p className="text-xs sm:text-sm text-slate-500"></p>
       </div>
 
       <ErrorAlert message={error} onClose={() => setError('')} />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
           { type: 'products', label: 'Product Catalog Report', count: report?.products?.length || 0 },
           { type: 'inventory', label: 'Inventory Valuation Report', count: report?.products?.length || 0 },
           { type: 'tags', label: 'RFID Tag Assignment Report', count: report?.tags?.length || 0 },
           { type: 'movements', label: 'Stock Movement Report', count: report?.transactions?.length || 0 },
         ].map((item) => (
-          <div key={item.type} className="card p-4 flex flex-col justify-between gap-3">
+          <div key={item.type} className="card p-3 sm:p-4 flex flex-col justify-between gap-2.5 sm:gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">{item.label}</h3>
-              <p className="text-xs text-slate-500 mt-0.5">{item.count} records available</p>
+              <h3 className="text-xs sm:text-sm font-semibold text-slate-900 leading-snug">{item.label}</h3>
+              <p className="text-[11px] sm:text-xs text-slate-500 mt-1">{item.count} records</p>
             </div>
-            <button onClick={() => downloadCsv(item.type)} className="btn-secondary text-xs w-full">
-              <Download className="h-3.5 w-3.5" /> Export CSV
+            <button onClick={() => downloadCsv(item.type)} className="btn-secondary px-2.5 py-1.5 text-[11px] sm:text-xs w-full justify-center">
+              <Download className="h-3.5 w-3.5 shrink-0" /> Export CSV
             </button>
           </div>
         ))}
       </div>
 
-      <div className="card overflow-x-auto">
+      {/* Mobile Audit Trail (Zero Horizontal Scroll) */}
+      <div className="md:hidden space-y-2.5">
+        <div className="flex items-center gap-2 px-1">
+          <Shield className="h-4 w-4 text-[#5A010E]" />
+          <h2 className="text-base font-semibold text-slate-900">Audit Trail</h2>
+        </div>
+        {auditLogs.map((log) => (
+          <div key={log._id} className="card p-3.5 space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <p className="font-mono text-xs font-semibold text-slate-900 break-all">{log.action}</p>
+              <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium capitalize text-slate-600 shrink-0">
+                {log.module}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-slate-500 pt-1.5 border-t border-slate-100">
+              <span className="font-medium text-slate-700">{log.userId?.name || 'System'}</span>
+              <span>{new Date(log.createdAt).toLocaleString()}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Audit Trail */}
+      <div className="hidden md:block card overflow-x-auto">
         <div className="px-4 py-3 border-b border-slate-200 flex items-center gap-2">
           <Shield className="h-4 w-4 text-blue-600" />
           <h2 className="text-base font-semibold text-slate-900">Audit Trail</h2>

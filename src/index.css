@@ -8,6 +8,11 @@
     scrollbar-width: none;
     -ms-overflow-style: none;
   }
+  @media (max-width: 639px) {
+    html {
+      font-size: 14px;
+    }
+  }
   html::-webkit-scrollbar,
   body::-webkit-scrollbar,
   *::-webkit-scrollbar {
@@ -24,13 +29,13 @@
 
 @layer components {
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-[#5A010E] px-4 py-2.5 text-sm font-semibold text-[#F2E6D4] shadow-sm hover:bg-[#43010A] disabled:opacity-50 transition-all;
+    @apply inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl bg-[#5A010E] px-3 py-1.5 text-xs sm:px-4 sm:py-2.5 sm:text-sm font-semibold text-[#F2E6D4] shadow-sm hover:bg-[#43010A] disabled:opacity-50 transition-all;
   }
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-[#5A010E]/20 bg-white px-4 py-2 text-sm font-medium text-[#5A010E] hover:bg-[#F2E6D4]/50 disabled:opacity-50 transition-colors;
+    @apply inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-[#5A010E]/20 bg-white px-3 py-1.5 text-xs sm:px-4 sm:py-2 sm:text-sm font-medium text-[#5A010E] hover:bg-[#F2E6D4]/50 disabled:opacity-50 transition-colors;
   }
   .input-field {
-    @apply w-full rounded-xl border border-[#5A010E]/20 bg-[#F2E6D4]/25 px-3.5 py-2.5 text-sm text-[#5A010E] placeholder-[#5A010E]/45 focus:border-[#5A010E] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C542]/45 transition-all;
+    @apply w-full rounded-xl border border-[#5A010E]/20 bg-[#F2E6D4]/25 px-3 py-2 text-xs sm:px-3.5 sm:py-2.5 sm:text-sm text-[#5A010E] placeholder-[#5A010E]/45 focus:border-[#5A010E] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#F5C542]/45 transition-all;
   }
   .card {
     @apply rounded-2xl border border-[#5A010E]/15 bg-white shadow-sm hover:shadow-md transition-shadow;

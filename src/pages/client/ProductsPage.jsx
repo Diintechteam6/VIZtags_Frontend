@@ -124,18 +124,24 @@ export default function ProductsPage() {
   if (loading) return <LoadingSpinner />;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-5 sm:space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Products & Categories</h1>
-          <p className="text-sm text-slate-500"></p>
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Products & Categories</h1>
+          <p className="text-xs sm:text-sm text-slate-500"></p>
         </div>
-        <div className="flex gap-2">
-          <button onClick={() => setShowCatModal(true)} className="btn-secondary">
-            <FolderPlus className="h-4 w-4" /> New Category
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowCatModal(true)}
+            className="btn-secondary px-3 py-1.5 text-xs sm:px-4 sm:py-2.5 sm:text-sm whitespace-nowrap"
+          >
+            <FolderPlus className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> New Category
           </button>
-          <button onClick={openNewProduct} className="btn-primary">
-            <Plus className="h-4 w-4" /> Add Product
+          <button
+            onClick={openNewProduct}
+            className="btn-primary px-3 py-1.5 text-xs sm:px-4 sm:py-2.5 sm:text-sm whitespace-nowrap"
+          >
+            <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> Add Product
           </button>
         </div>
       </div>
@@ -168,7 +174,98 @@ export default function ProductsPage() {
         />
       </div>
 
-      <div className="card overflow-x-auto">
+      {/* Mobile Card View (Zero Horizontal Scroll) */}
+      <div className="md:hidden space-y-3">
+        {filtered.map((p) => (
+          <div key={p._id} className="card p-4 space-y-3 relative">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="font-bold text-sm text-slate-900 truncate">{p.productName}</p>
+                {p.description && <p className="text-xs text-slate-500 line-clamp-2 mt-0.5">{p.description}</p>}
+              </div>
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setOpenActionId((prev) => (prev === p._id ? null : p._id))}
+                  className="inline-flex h-8 w-8 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-colors"
+                  title="Actions"
+                >
+                  <span className="h-1 w-1 rounded-full bg-slate-700" />
+                  <span className="h-1 w-1 rounded-full bg-slate-700" />
+                </button>
+                {openActionId === p._id && (
+                  <>
+                    <div className="fixed inset-0 z-10" onClick={() => setOpenActionId(null)} />
+                    <div className="absolute right-0 top-9 z-20 w-36 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg text-left">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenActionId(null);
+                          openEditProduct(p);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        <Edit2 className="h-3.5 w-3.5" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenActionId(null);
+                          handleArchive(p._id);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                      >
+                        <Archive className="h-3.5 w-3.5" /> Archive
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-slate-100">
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">SKU</span>
+                <span className="font-mono font-medium text-slate-800">{p.SKU}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Category</span>
+                <span className="font-medium text-slate-800">{p.categoryId?.categoryName || '—'}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Price</span>
+                <span className="font-semibold text-slate-800">
+                  ₹{Number(p.sellingPrice || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Stock</span>
+                <span
+                  className={`font-semibold ${
+                    p.totalQuantity <= p.lowStockThreshold ? 'text-rose-600' : 'text-slate-900'
+                  }`}
+                >
+                  {p.totalQuantity}
+                </span>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+              <span className="text-[10px] uppercase text-slate-400">RFID Tags</span>
+              {p.activeTags?.length > 0 ? (
+                <span className="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+                  {p.activeTags.length} Active
+                </span>
+              ) : (
+                <StatusBadge status="untagged" />
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Table View */}
+      <div className="hidden md:block card overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
             <tr>
