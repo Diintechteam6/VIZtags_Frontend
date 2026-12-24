@@ -57,7 +57,7 @@ export default function BusinessSettingsPage() {
   };
 
   if (loading) return <LoadingSpinner />;
-  if (!client) return <ErrorAlert message={error} />;
+  if (!client) return <ErrorAlert message={error} onClose={() => setError('')} />;
 
   return (
     <div className="w-full space-y-6">

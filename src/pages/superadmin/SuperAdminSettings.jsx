@@ -44,7 +44,7 @@ export default function SuperAdminSettings() {
   };
 
   if (loading) return <LoadingSpinner />;
-  if (!settings) return <ErrorAlert message={error} />;
+  if (!settings) return <ErrorAlert message={error} onClose={() => setError('')} />;
 
   return (
     <div className="w-full space-y-6">

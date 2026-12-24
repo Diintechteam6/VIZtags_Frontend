@@ -65,6 +65,7 @@ export default function AdminNotifications() {
   const markRead = async (id) => {
     try {
       await api.patch(`/admin/notifications/${id}/read`);
+      window.dispatchEvent(new Event('viztags-notifications-updated'));
       loadData();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to mark as read');

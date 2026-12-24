@@ -1,5 +1,6 @@
-import React, { useEffect } from 'react';
-import { Loader2 } from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { Loader2, X } from 'lucide-react';
 import Swal from 'sweetalert2';
 
 export function LoadingSpinner({ text = 'Loading...' }) {
@@ -75,6 +76,9 @@ export function StatusBadge({ status }) {
 }
 
 export function ErrorAlert({ message, onClose }) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!message) return;
 
@@ -93,9 +97,68 @@ export function ErrorAlert({ message, onClose }) {
       color: '#0F172A',
       backdrop: 'rgba(15, 23, 42, 0.35)',
     }).then(() => {
-      if (onClose) onClose();
+      if (onCloseRef.current) onCloseRef.current();
     });
-  }, [message, onClose]);
+  }, [message]);
 
   return null;
+}
+
+export function DetailModal({ open, title, subtitle, fields = [], onClose }) {
+  if (!open) return null;
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl max-h-[88vh] overflow-y-auto space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 truncate">{title}</h2>
+            {subtitle && <p className="text-xs text-slate-500 mt-0.5 truncate">{subtitle}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 shrink-0"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          {fields.map((f, idx) => (
+            <div
+              key={idx}
+              className={`rounded-xl bg-slate-50/80 border border-slate-100 p-3 ${
+                f.fullWidth ? 'sm:col-span-2' : ''
+              }`}
+            >
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">
+                {f.label}
+              </span>
+              <span
+                className={`text-slate-800 font-medium break-words ${
+                  f.mono ? 'font-mono text-[11px]' : ''
+                }`}
+              >
+                {f.value !== undefined && f.value !== null && f.value !== '' ? f.value : '—'}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <div className="pt-2 flex justify-end">
+          <button type="button" onClick={onClose} className="btn-secondary">
+            Close
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
 }

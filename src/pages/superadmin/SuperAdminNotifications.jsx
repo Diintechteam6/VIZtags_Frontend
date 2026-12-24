@@ -59,6 +59,7 @@ export default function SuperAdminNotifications() {
   const markRead = async (id) => {
     try {
       await api.patch(`/superadmin/notifications/${id}/read`);
+      window.dispatchEvent(new Event('viztags-notifications-updated'));
       loadData();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to mark as read');

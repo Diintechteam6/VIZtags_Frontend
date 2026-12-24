@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
-import { LoadingSpinner, ErrorAlert, StatusBadge } from '../../components/Common';
+import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal } from '../../components/Common';
 import { Sparkles, Link2, RefreshCw, History } from 'lucide-react';
 
 export default function RfidTagsPage() {
@@ -13,6 +13,7 @@ export default function RfidTagsPage() {
   const [replaceModal, setReplaceModal] = useState(null);
   const [replaceForm, setReplaceForm] = useState({ newEPC: '', reason: '' });
   const [historyModal, setHistoryModal] = useState(null);
+  const [detailTag, setDetailTag] = useState(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -162,7 +163,11 @@ export default function RfidTagsPage() {
       {/* Mobile Tags Card View (Zero Horizontal Scroll) */}
       <div className="md:hidden space-y-3">
         {tags.map((t) => (
-          <div key={t._id} className="card p-4 space-y-3">
+          <div
+            key={t._id}
+            onClick={() => setDetailTag(t)}
+            className="card p-4 space-y-3 cursor-pointer"
+          >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <span className="text-[10px] uppercase text-slate-400 block">EPC Identifier</span>
@@ -192,7 +197,7 @@ export default function RfidTagsPage() {
               </div>
             </div>
 
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
               {t.status === 'active' && (
                 <button
                   onClick={() => setReplaceModal(t)}
@@ -224,7 +229,11 @@ export default function RfidTagsPage() {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {tags.map((t) => (
-              <tr key={t._id} className="hover:bg-slate-50">
+              <tr
+                key={t._id}
+                onClick={() => setDetailTag(t)}
+                className="hover:bg-slate-50 cursor-pointer"
+              >
                 <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900">{t.EPC}</td>
                 <td className="px-4 py-3 text-slate-600">{t.tagType}</td>
                 <td className="px-4 py-3">
@@ -243,7 +252,7 @@ export default function RfidTagsPage() {
                 <td className="px-4 py-3 text-xs text-slate-500">
                   {t.assignedAt ? new Date(t.assignedAt).toLocaleString() : '—'}
                 </td>
-                <td className="px-4 py-3 text-right space-x-2">
+                <td className="px-4 py-3 text-right space-x-2" onClick={(e) => e.stopPropagation()}>
                   {t.status === 'active' && (
                     <button
                       onClick={() => setReplaceModal(t)}
@@ -264,8 +273,8 @@ export default function RfidTagsPage() {
 
       {/* Replace Tag Modal */}
       {replaceModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl">
             <h2 className="text-lg font-bold text-slate-900 mb-2">Replace RFID Tag</h2>
             <p className="text-xs text-slate-500 mb-4 font-mono">Old EPC: {replaceModal.EPC}</p>
             <form onSubmit={handleReplace} className="space-y-3">
@@ -302,8 +311,8 @@ export default function RfidTagsPage() {
 
       {/* History Modal */}
       {historyModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl">
             <h2 className="text-lg font-bold text-slate-900 mb-1">Tag History</h2>
             <p className="text-xs font-mono text-slate-500 mb-4">{historyModal.EPC}</p>
             <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto">
@@ -325,6 +334,32 @@ export default function RfidTagsPage() {
           </div>
         </div>
       )}
+
+      <DetailModal
+        open={Boolean(detailTag)}
+        title="RFID Tag Details"
+        subtitle={detailTag?.EPC}
+        onClose={() => setDetailTag(null)}
+        fields={
+          detailTag
+            ? [
+                { label: 'EPC Identifier', value: detailTag.EPC, mono: true, fullWidth: true },
+                { label: 'Tag Type', value: detailTag.tagType },
+                { label: 'Status', value: detailTag.status },
+                {
+                  label: 'Assigned Product',
+                  value: detailTag.productId
+                    ? `${detailTag.productId.productName} (${detailTag.productId.SKU})`
+                    : 'Unassigned',
+                },
+                {
+                  label: 'Assigned At',
+                  value: detailTag.assignedAt ? new Date(detailTag.assignedAt).toLocaleString() : '—',
+                },
+              ]
+            : []
+        }
+      />
     </div>
   );
 }

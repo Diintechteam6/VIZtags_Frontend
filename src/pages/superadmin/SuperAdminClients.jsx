@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import api from '../../services/api';
-import { LoadingSpinner, ErrorAlert, StatusBadge } from '../../components/Common';
+import Swal from 'sweetalert2';
+import api, { TOKEN_KEYS } from '../../services/api';
+import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal } from '../../components/Common';
 import { INDIA_STATES, INDIA_STATES_CITIES } from '../../data/indiaStatesCities';
-import { Plus, Power } from 'lucide-react';
+import { Plus, Power, MoreVertical, LogIn, Edit2, Trash2 } from 'lucide-react';
 
 export default function SuperAdminClients() {
   const [clients, setClients] = useState([]);
@@ -11,6 +12,9 @@ export default function SuperAdminClients() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showModal, setShowModal] = useState(false);
+  const [editingClient, setEditingClient] = useState(null);
+  const [openActionId, setOpenActionId] = useState(null);
+  const [detailClient, setDetailClient] = useState(null);
   const [customBusinessType, setCustomBusinessType] = useState('');
   const [form, setForm] = useState({
     businessName: '',
@@ -43,31 +47,129 @@ export default function SuperAdminClients() {
     loadData();
   }, []);
 
-  const handleCreate = async (e) => {
+  const emptyForm = {
+    businessName: '',
+    ownerName: '',
+    email: '',
+    phone: '',
+    address: '',
+    state: '',
+    city: '',
+    businessType: 'Retail & General Store',
+    assignedAdminId: '',
+    multiLocationEnabled: false,
+    loginPassword: '',
+  };
+
+  const openCreateModal = () => {
+    setEditingClient(null);
+    setCustomBusinessType('');
+    setForm(emptyForm);
+    setShowModal(true);
+  };
+
+  const openEditModal = (c) => {
+    setEditingClient(c);
+    const presetTypes = [
+      'Jewellery',
+      'Retail & General Store',
+      'Clothing & Garment',
+      'Electronics',
+      'Warehouse & Wholesale',
+      'Footwear & Accessories',
+      'Pharmacy & Healthcare',
+      'Cosmetics & Beauty',
+      'Hardware & Tools',
+      'Books & Stationery',
+      'Automotive & Spare Parts',
+      'Food & Beverage',
+      'Logistics & Supply Chain',
+      'Manufacturing',
+    ];
+    const isPreset = presetTypes.includes(c.businessType);
+    const matchedState =
+      c.state ||
+      INDIA_STATES.find((st) =>
+        (INDIA_STATES_CITIES[st] || []).some((ct) => ct.toLowerCase() === (c.city || '').toLowerCase())
+      ) ||
+      '';
+    setCustomBusinessType(isPreset ? '' : c.businessType || '');
+    setForm({
+      businessName: c.businessName || '',
+      ownerName: c.ownerName || '',
+      email: c.email || '',
+      phone: c.phone || '',
+      address: c.address || '',
+      state: matchedState,
+      city: c.city || '',
+      businessType: isPreset ? c.businessType : 'Other',
+      assignedAdminId: c.assignedAdminId?._id || c.assignedAdminId || '',
+      multiLocationEnabled: Boolean(c.multiLocationEnabled),
+      loginPassword: '',
+    });
+    setShowModal(true);
+  };
+
+  const handleSave = async (e) => {
     e.preventDefault();
     setError('');
     const finalBusinessType =
       form.businessType === 'Other' ? customBusinessType.trim() || 'Other' : form.businessType;
     try {
-      await api.post('/superadmin/clients', { ...form, businessType: finalBusinessType });
+      if (editingClient) {
+        await api.patch(`/superadmin/clients/${editingClient._id}`, {
+          businessName: form.businessName,
+          ownerName: form.ownerName,
+          email: form.email,
+          phone: form.phone,
+          address: form.address,
+          state: form.state,
+          city: form.city,
+          businessType: finalBusinessType,
+          assignedAdminId: form.assignedAdminId || null,
+        });
+      } else {
+        await api.post('/superadmin/clients', { ...form, businessType: finalBusinessType });
+      }
       setShowModal(false);
+      setEditingClient(null);
       setCustomBusinessType('');
-      setForm({
-        businessName: '',
-        ownerName: '',
-        email: '',
-        phone: '',
-        address: '',
-        state: '',
-        city: '',
-        businessType: 'Retail & General Store',
-        assignedAdminId: '',
-        multiLocationEnabled: false,
-        loginPassword: '',
-      });
+      setForm(emptyForm);
       loadData();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to create client');
+      setError(err.response?.data?.message || (editingClient ? 'Failed to update client' : 'Failed to create client'));
+    }
+  };
+
+  const handleLoginAsClient = async (c) => {
+    try {
+      const { data } = await api.post(`/superadmin/clients/${c._id}/impersonate`);
+      localStorage.setItem(TOKEN_KEYS.client.access, data.accessToken);
+      localStorage.setItem(TOKEN_KEYS.client.refresh, data.refreshToken);
+      localStorage.setItem(TOKEN_KEYS.client.user, JSON.stringify(data.user));
+      localStorage.setItem('viztags_client_id', c._id);
+      window.open('/client', '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to login as client');
+    }
+  };
+
+  const handleDelete = async (c) => {
+    const res = await Swal.fire({
+      icon: 'warning',
+      title: 'Delete Client?',
+      text: `Are you sure you want to delete ${c.businessName} (${c.email})?`,
+      showCancelButton: true,
+      confirmButtonText: 'Yes, Delete',
+      confirmButtonColor: '#DC2626',
+      cancelButtonColor: '#64748B',
+    });
+    if (!res.isConfirmed) return;
+    try {
+      await api.delete(`/superadmin/clients/${c._id}`);
+      loadData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to delete client');
     }
   };
 
@@ -91,7 +193,7 @@ export default function SuperAdminClients() {
           <p className="text-xs sm:text-sm text-slate-500"></p>
         </div>
         <button
-          onClick={() => setShowModal(true)}
+          onClick={openCreateModal}
           className="btn-primary px-3 py-1.5 text-xs sm:px-4 sm:py-2.5 sm:text-sm"
         >
           <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> Add Client
@@ -103,7 +205,11 @@ export default function SuperAdminClients() {
       {/* Mobile Card View (Zero Horizontal Scroll) */}
       <div className="md:hidden space-y-3">
         {clients.map((c) => (
-          <div key={c._id} className="card p-4 space-y-3">
+          <div
+            key={c._id}
+            onClick={() => setDetailClient(c)}
+            className="card p-4 space-y-3 cursor-pointer"
+          >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="font-bold text-sm text-slate-900 truncate">{c.businessName}</p>
@@ -129,21 +235,69 @@ export default function SuperAdminClients() {
                 <span className="font-medium text-slate-800">{c.assignedAdminId?.name || 'Unassigned'}</span>
               </div>
             </div>
-            <div className="pt-2 border-t border-slate-100 flex justify-end">
+            <div className="pt-2 border-t border-slate-100 flex justify-end relative" onClick={(e) => e.stopPropagation()}>
               <button
-                onClick={() => toggleStatus(c)}
-                className="btn-secondary py-1 px-2.5 text-xs"
+                type="button"
+                onClick={() => setOpenActionId((prev) => (prev === c._id ? null : c._id))}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
+                title="Actions"
               >
-                <Power className="h-3.5 w-3.5" />
-                {c.status === 'active' ? 'Deactivate' : 'Activate'}
+                <MoreVertical className="h-4 w-4" />
               </button>
+              {openActionId === c._id && (
+                <>
+                  <div className="fixed inset-0 z-10" onClick={() => setOpenActionId(null)} />
+                  <div className="absolute right-0 bottom-10 z-20 w-44 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg text-left">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenActionId(null);
+                        handleLoginAsClient(c);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#5A010E] hover:bg-[#F2E6D4]/40"
+                    >
+                      <LogIn className="h-3.5 w-3.5" /> Login as Client
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenActionId(null);
+                        openEditModal(c);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <Edit2 className="h-3.5 w-3.5" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenActionId(null);
+                        toggleStatus(c);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <Power className="h-3.5 w-3.5" /> {c.status === 'active' ? 'Deactivate' : 'Activate'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenActionId(null);
+                        handleDelete(c);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         ))}
       </div>
 
       {/* Desktop Table View */}
-      <div className="hidden md:block card overflow-x-auto">
+      <div className="hidden md:block card overflow-visible">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
             <tr>
@@ -158,7 +312,11 @@ export default function SuperAdminClients() {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {clients.map((c) => (
-              <tr key={c._id} className="hover:bg-slate-50">
+              <tr
+                key={c._id}
+                onClick={() => setDetailClient(c)}
+                className="hover:bg-slate-50 cursor-pointer"
+              >
                 <td className="px-4 py-3">
                   <p className="font-semibold text-slate-900">{c.businessName}</p>
                   <p className="text-xs text-slate-500">{c.email}</p>
@@ -178,15 +336,62 @@ export default function SuperAdminClients() {
                 <td className="px-4 py-3">
                   <StatusBadge status={c.status} />
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="px-4 py-3 text-right relative" onClick={(e) => e.stopPropagation()}>
                   <button
-                    onClick={() => toggleStatus(c)}
-                    className="btn-secondary py-1 px-2.5 text-xs"
-                    title="Toggle Active/Inactive"
+                    type="button"
+                    onClick={() => setOpenActionId((prev) => (prev === c._id ? null : c._id))}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
+                    title="Actions"
                   >
-                    <Power className="h-3.5 w-3.5" />
-                    {c.status === 'active' ? 'Deactivate' : 'Activate'}
+                    <MoreVertical className="h-4 w-4" />
                   </button>
+                  {openActionId === c._id && (
+                    <>
+                      <div className="fixed inset-0 z-10" onClick={() => setOpenActionId(null)} />
+                      <div className="absolute right-4 top-11 z-20 w-44 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg text-left">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenActionId(null);
+                            handleLoginAsClient(c);
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#5A010E] hover:bg-[#F2E6D4]/40"
+                        >
+                          <LogIn className="h-3.5 w-3.5" /> Login as Client
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenActionId(null);
+                            openEditModal(c);
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          <Edit2 className="h-3.5 w-3.5" /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenActionId(null);
+                            toggleStatus(c);
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          <Power className="h-3.5 w-3.5" /> {c.status === 'active' ? 'Deactivate' : 'Activate'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenActionId(null);
+                            handleDelete(c);
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Delete
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </td>
               </tr>
             ))}
@@ -198,8 +403,10 @@ export default function SuperAdminClients() {
         createPortal(
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6">
             <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl max-h-[88vh] overflow-y-auto">
-            <h2 className="text-lg font-bold text-slate-900 mb-4">Register New Client Business</h2>
-            <form onSubmit={handleCreate} className="space-y-3">
+            <h2 className="text-lg font-bold text-slate-900 mb-4">
+              {editingClient ? 'Edit Client Business' : 'Register New Client Business'}
+            </h2>
+            <form onSubmit={handleSave} autoComplete="off" className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-medium text-slate-700">Business Name *</label>
@@ -220,28 +427,32 @@ export default function SuperAdminClients() {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className={`grid grid-cols-1 ${editingClient ? '' : 'sm:grid-cols-2'} gap-3`}>
                 <div>
                   <label className="text-xs font-medium text-slate-700">Login Email *</label>
                   <input
                     type="email"
                     required
+                    autoComplete="off"
                     className="input-field mt-1"
                     value={form.email}
                     onChange={(e) => setForm({ ...form, email: e.target.value })}
                   />
                 </div>
-                <div>
-                  <label className="text-xs font-medium text-slate-700">Login Password *</label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    className="input-field mt-1"
-                    value={form.loginPassword}
-                    onChange={(e) => setForm({ ...form, loginPassword: e.target.value })}
-                  />
-                </div>
+                {!editingClient && (
+                  <div>
+                    <label className="text-xs font-medium text-slate-700">Login Password *</label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      autoComplete="new-password"
+                      className="input-field mt-1"
+                      value={form.loginPassword}
+                      onChange={(e) => setForm({ ...form, loginPassword: e.target.value })}
+                    />
+                  </div>
+                )}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -375,7 +586,7 @@ export default function SuperAdminClients() {
                   Cancel
                 </button>
                 <button type="submit" className="btn-primary">
-                  Create Client
+                  {editingClient ? 'Save Changes' : 'Create Client'}
                 </button>
               </div>
             </form>
@@ -383,6 +594,29 @@ export default function SuperAdminClients() {
         </div>,
         document.body
       )}
+
+      <DetailModal
+        open={Boolean(detailClient)}
+        title={detailClient?.businessName}
+        subtitle={detailClient?.email}
+        onClose={() => setDetailClient(null)}
+        fields={
+          detailClient
+            ? [
+                { label: 'Business Name', value: detailClient.businessName },
+                { label: 'Owner Name', value: detailClient.ownerName },
+                { label: 'Email', value: detailClient.email },
+                { label: 'Phone', value: detailClient.phone || '—' },
+                { label: 'State', value: detailClient.state || '—' },
+                { label: 'City', value: detailClient.city || '—' },
+                { label: 'Business Type', value: detailClient.businessType },
+                { label: 'Assigned Admin', value: detailClient.assignedAdminId?.name || 'Unassigned' },
+                { label: 'Status', value: detailClient.status },
+                { label: 'Address', value: detailClient.address || '—', fullWidth: true },
+              ]
+            : []
+        }
+      />
     </div>
   );
 }

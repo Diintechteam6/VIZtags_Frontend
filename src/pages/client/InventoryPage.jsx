@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
-import { LoadingSpinner, ErrorAlert, StatusBadge, StatCard } from '../../components/Common';
+import { LoadingSpinner, ErrorAlert, StatusBadge, StatCard, DetailModal } from '../../components/Common';
 import { ArrowDownLeft, ArrowUpRight, Sliders, ClipboardCheck, Boxes } from 'lucide-react';
 
 export default function InventoryPage() {
@@ -23,6 +23,7 @@ export default function InventoryPage() {
 
   const [selectedSessionId, setSelectedSessionId] = useState('');
   const [verificationResult, setVerificationResult] = useState(null);
+  const [detailTx, setDetailTx] = useState(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -370,7 +371,11 @@ export default function InventoryPage() {
       <div className="md:hidden space-y-3">
         <h2 className="text-base font-semibold text-slate-900 px-1">Stock Movement History</h2>
         {history.map((h) => (
-          <div key={h._id} className="card p-4 space-y-2.5">
+          <div
+            key={h._id}
+            onClick={() => setDetailTx(h)}
+            className="card p-4 space-y-2.5 cursor-pointer"
+          >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="font-bold text-sm text-slate-900 truncate">{h.productId?.productName}</p>
@@ -424,7 +429,11 @@ export default function InventoryPage() {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {history.map((h) => (
-              <tr key={h._id} className="hover:bg-slate-50">
+              <tr
+                key={h._id}
+                onClick={() => setDetailTx(h)}
+                className="hover:bg-slate-50 cursor-pointer"
+              >
                 <td className="px-4 py-3 text-xs text-slate-500">{new Date(h.createdAt).toLocaleString()}</td>
                 <td className="px-4 py-3 font-medium text-slate-900">{h.productId?.productName}</td>
                 <td className="px-4 py-3 capitalize text-xs font-semibold text-slate-700">
@@ -441,6 +450,26 @@ export default function InventoryPage() {
           </tbody>
         </table>
       </div>
+
+      <DetailModal
+        open={Boolean(detailTx)}
+        title={detailTx?.productId?.productName || 'Stock Movement Details'}
+        subtitle={detailTx ? new Date(detailTx.createdAt).toLocaleString() : ''}
+        onClose={() => setDetailTx(null)}
+        fields={
+          detailTx
+            ? [
+                { label: 'Product', value: detailTx.productId?.productName || '—' },
+                { label: 'Transaction Type', value: detailTx.transactionType?.replace('_', ' ') },
+                { label: 'Quantity', value: detailTx.quantity },
+                { label: 'Stock Change', value: `${detailTx.previousQuantity} → ${detailTx.newQuantity}`, mono: true },
+                { label: 'Reference', value: detailTx.reference || '—' },
+                { label: 'Performed By', value: detailTx.performedBy?.name || '—' },
+                { label: 'Remarks', value: detailTx.remarks || '—', fullWidth: true },
+              ]
+            : []
+        }
+      />
     </div>
   );
 }

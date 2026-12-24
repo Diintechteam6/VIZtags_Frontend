@@ -163,4 +163,15 @@ export function AuthProvider({ children }) {
   );
 }
 
-export const useAuth = () => useContext(AuthContext);
+const FALLBACK_AUTH = {
+  user: null,
+  sessions: { superadmin: null, admin: null, client: null },
+  loading: false,
+  login: async () => {},
+  logout: async () => {},
+  activeClientId: '',
+  selectClientContext: () => {},
+  refreshSessions: async () => {},
+};
+
+export const useAuth = () => useContext(AuthContext) || FALLBACK_AUTH;

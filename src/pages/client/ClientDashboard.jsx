@@ -18,7 +18,7 @@ export default function ClientDashboard() {
   }, []);
 
   if (loading) return <LoadingSpinner />;
-  if (error) return <ErrorAlert message={error} />;
+  if (error) return <ErrorAlert message={error} onClose={() => setError('')} />;
 
   const { stats, lowStockProducts, recentTransactions } = data;
 
@@ -26,7 +26,7 @@ export default function ClientDashboard() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight whitespace-nowrap">
+          <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight sm:whitespace-nowrap">
             Business Inventory Dashboard
           </h1>
         </div>

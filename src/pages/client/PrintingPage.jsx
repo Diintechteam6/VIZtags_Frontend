@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import api from '../../services/api';
-import { LoadingSpinner, ErrorAlert, StatusBadge } from '../../components/Common';
+import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal } from '../../components/Common';
 import { Printer, Plus, RotateCcw, Code } from 'lucide-react';
 
 export default function PrintingPage() {
@@ -12,6 +12,7 @@ export default function PrintingPage() {
   const [error, setError] = useState('');
   const [showPrinterModal, setShowPrinterModal] = useState(false);
   const [zplPreview, setZplPreview] = useState(null);
+  const [detailJob, setDetailJob] = useState(null);
 
   const [jobForm, setJobForm] = useState({
     printerId: '',
@@ -202,7 +203,11 @@ export default function PrintingPage() {
       <div className="md:hidden space-y-3">
         <h2 className="text-base font-semibold text-slate-900 px-1">Print & Encoding History</h2>
         {printJobs.map((job) => (
-          <div key={job._id} className="card p-4 space-y-2.5">
+          <div
+            key={job._id}
+            onClick={() => setDetailJob(job)}
+            className="card p-4 space-y-2.5 cursor-pointer"
+          >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <p className="font-bold text-sm text-slate-900 truncate">{job.productId?.productName}</p>
@@ -224,7 +229,7 @@ export default function PrintingPage() {
                 <span className="font-medium text-slate-800">{job.encodeVerified ? 'Yes' : 'No'}</span>
               </div>
             </div>
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
               <button
                 onClick={() => setZplPreview(job)}
                 className="btn-secondary py-1 px-2.5 text-xs"
@@ -260,7 +265,11 @@ export default function PrintingPage() {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {printJobs.map((job) => (
-              <tr key={job._id} className="hover:bg-slate-50">
+              <tr
+                key={job._id}
+                onClick={() => setDetailJob(job)}
+                className="hover:bg-slate-50 cursor-pointer"
+              >
                 <td className="px-4 py-3 font-medium text-slate-900">{job.productId?.productName}</td>
                 <td className="px-4 py-3 font-mono text-xs">{job.EPC}</td>
                 <td className="px-4 py-3 text-slate-600">{job.labelFormat}</td>
@@ -269,7 +278,7 @@ export default function PrintingPage() {
                 <td className="px-4 py-3">
                   <StatusBadge status={job.status} />
                 </td>
-                <td className="px-4 py-3 text-right space-x-2">
+                <td className="px-4 py-3 text-right space-x-2" onClick={(e) => e.stopPropagation()}>
                   <button
                     onClick={() => setZplPreview(job)}
                     className="btn-secondary py-1 px-2.5 text-xs"
@@ -290,7 +299,7 @@ export default function PrintingPage() {
       </div>
 
       {zplPreview && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
             <h2 className="text-lg font-bold text-slate-900">RFID Sticker & ZPL Payload</h2>
             <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-[#F2E6D4]/25 p-3">
@@ -326,8 +335,8 @@ export default function PrintingPage() {
       )}
 
       {showPrinterModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl">
             <h2 className="text-lg font-bold text-slate-900 mb-4">Register RFID Printer</h2>
             <form onSubmit={handleRegisterPrinter} className="space-y-3">
               <div>
@@ -405,6 +414,29 @@ export default function PrintingPage() {
           </div>
         </div>
       )}
+
+      <DetailModal
+        open={Boolean(detailJob)}
+        title={detailJob?.productId?.productName || 'Print Job Details'}
+        subtitle={detailJob?.EPC}
+        onClose={() => setDetailJob(null)}
+        fields={
+          detailJob
+            ? [
+                { label: 'Product', value: detailJob.productId?.productName || '—' },
+                { label: 'EPC', value: detailJob.EPC, mono: true },
+                { label: 'Label Format', value: detailJob.labelFormat },
+                { label: 'Printer', value: detailJob.printerId?.printerName || '—' },
+                { label: 'Encode Verified', value: detailJob.encodeVerified ? 'Yes' : 'No' },
+                { label: 'Status', value: detailJob.status },
+                {
+                  label: 'Printed At',
+                  value: detailJob.printedAt ? new Date(detailJob.printedAt).toLocaleString() : '—',
+                },
+              ]
+            : []
+        }
+      />
     </div>
   );
 }

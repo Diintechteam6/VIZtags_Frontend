@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
-import { LoadingSpinner, ErrorAlert, StatusBadge } from '../../components/Common';
+import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal } from '../../components/Common';
 import { Play, Square, Plus, Radio, Send } from 'lucide-react';
 
 export default function ScanningPage() {
@@ -16,6 +16,7 @@ export default function ScanningPage() {
   const [sessionType, setSessionType] = useState('verification');
   const [epcInput, setEpcInput] = useState('');
   const [showReaderModal, setShowReaderModal] = useState(false);
+  const [detailSession, setDetailSession] = useState(null);
   const [readerForm, setReaderForm] = useState({
     readerName: '',
     manufacturer: 'Impinj',
@@ -288,7 +289,11 @@ export default function ScanningPage() {
       <div className="md:hidden space-y-3">
         <h2 className="text-base font-semibold text-slate-900 px-1">Scan Session History</h2>
         {sessions.map((s) => (
-          <div key={s._id} className="card p-4 space-y-2.5">
+          <div
+            key={s._id}
+            onClick={() => setDetailSession(s)}
+            className="card p-4 space-y-2.5 cursor-pointer"
+          >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="font-bold text-sm text-slate-900 truncate">{s.readerId?.readerName || 'RFID Reader'}</p>
@@ -337,7 +342,11 @@ export default function ScanningPage() {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {sessions.map((s) => (
-              <tr key={s._id} className="hover:bg-slate-50">
+              <tr
+                key={s._id}
+                onClick={() => setDetailSession(s)}
+                className="hover:bg-slate-50 cursor-pointer"
+              >
                 <td className="px-4 py-3 text-xs text-slate-600">{new Date(s.startedAt).toLocaleString()}</td>
                 <td className="px-4 py-3 font-medium text-slate-900">{s.readerId?.readerName}</td>
                 <td className="px-4 py-3 capitalize text-slate-600">{s.sessionType.replace('_', ' ')}</td>
@@ -354,8 +363,8 @@ export default function ScanningPage() {
       </div>
 
       {showReaderModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-xl">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6">
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl">
             <h2 className="text-lg font-bold text-slate-900 mb-4">Register RFID Reader</h2>
             <form onSubmit={handleRegisterReader} className="space-y-3">
               <div>
@@ -417,6 +426,33 @@ export default function ScanningPage() {
           </div>
         </div>
       )}
+
+      <DetailModal
+        open={Boolean(detailSession)}
+        title={detailSession?.readerId?.readerName || 'Scan Session Details'}
+        subtitle={detailSession ? new Date(detailSession.startedAt).toLocaleString() : ''}
+        onClose={() => setDetailSession(null)}
+        fields={
+          detailSession
+            ? [
+                { label: 'RFID Reader', value: detailSession.readerId?.readerName || '—' },
+                { label: 'Session Type', value: detailSession.sessionType?.replace('_', ' ') },
+                { label: 'Status', value: detailSession.status },
+                { label: 'Unique Tags', value: detailSession.uniqueTagsCount },
+                { label: 'Total Reads', value: detailSession.totalTagsRead },
+                { label: 'Unknown Tags', value: detailSession.unknownTagsCount },
+                {
+                  label: 'Started At',
+                  value: detailSession.startedAt ? new Date(detailSession.startedAt).toLocaleString() : '—',
+                },
+                {
+                  label: 'Ended At',
+                  value: detailSession.endedAt ? new Date(detailSession.endedAt).toLocaleString() : 'In Progress',
+                },
+              ]
+            : []
+        }
+      />
     </div>
   );
 }

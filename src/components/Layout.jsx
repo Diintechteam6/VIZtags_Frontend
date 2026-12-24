@@ -23,6 +23,7 @@ import {
   ChevronDown,
   Search,
   LogIn,
+  UserCircle,
 } from 'lucide-react';
 
 export default function Layout({ children }) {
@@ -33,6 +34,50 @@ export default function Layout({ children }) {
   const [clientSearch, setClientSearch] = useState('');
   const [expandedClientId, setExpandedClientId] = useState(null);
   const [adminClients, setAdminClients] = useState(() => user?.assignedClients || []);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const notifRoute =
+    user?.role === 'superadmin'
+      ? '/superadmin/notifications'
+      : user?.role === 'admin'
+      ? '/admin/notifications'
+      : '/client/notifications';
+
+  const profileRoute =
+    user?.role === 'superadmin'
+      ? '/superadmin/profile'
+      : user?.role === 'admin'
+      ? '/admin/profile'
+      : '/client/profile';
+
+  useEffect(() => {
+    if (!user?.role) return;
+    let active = true;
+    const fetchUnread = async () => {
+      try {
+        if (user.role === 'superadmin') {
+          const { data } = await api.get('/superadmin/notifications');
+          if (active) setUnreadCount((data.inbox || []).filter((n) => !n.isRead).length);
+        } else if (user.role === 'admin') {
+          const { data } = await api.get('/admin/notifications');
+          if (active) setUnreadCount((data.inbox || []).filter((n) => !n.isRead).length);
+        } else if (user.role === 'client') {
+          const { data } = await api.get('/notifications');
+          if (active) setUnreadCount((data.notifications || []).filter((n) => !n.isRead).length);
+        }
+      } catch {
+        // ignore background badge fetch errors
+      }
+    };
+    fetchUnread();
+    const timer = setInterval(fetchUnread, 30000);
+    window.addEventListener('viztags-notifications-updated', fetchUnread);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('viztags-notifications-updated', fetchUnread);
+    };
+  }, [user?.role, user?._id, location.pathname]);
 
   const handleLoginAsClient = async (clientId) => {
     try {
@@ -40,6 +85,7 @@ export default function Layout({ children }) {
       localStorage.setItem(TOKEN_KEYS.client.access, data.accessToken);
       localStorage.setItem(TOKEN_KEYS.client.refresh, data.refreshToken);
       localStorage.setItem(TOKEN_KEYS.client.user, JSON.stringify(data.user));
+      localStorage.setItem('viztags_client_id', clientId);
       window.open('/client', '_blank', 'noopener,noreferrer');
     } catch {
       // handled by caller or user
@@ -48,16 +94,21 @@ export default function Layout({ children }) {
 
   useEffect(() => {
     if (user?.role !== 'admin') return;
-    api
-      .get('/admin/clients')
-      .then((res) => {
-        const list = res.data?.clients || [];
-        setAdminClients(list);
-        if (activeClientId && !list.some((c) => c._id === activeClientId)) {
-          selectClientContext('');
-        }
-      })
-      .catch(() => {});
+    const fetchAdminClients = () => {
+      api
+        .get('/admin/clients')
+        .then((res) => {
+          const list = res.data?.clients || [];
+          setAdminClients(list);
+          if (activeClientId && !list.some((c) => c._id === activeClientId)) {
+            selectClientContext('');
+          }
+        })
+        .catch(() => {});
+    };
+    fetchAdminClients();
+    window.addEventListener('viztags-admin-clients-updated', fetchAdminClients);
+    return () => window.removeEventListener('viztags-admin-clients-updated', fetchAdminClients);
   }, [user?.role, user?._id]);
 
   const handleLogout = async () => {
@@ -75,12 +126,14 @@ export default function Layout({ children }) {
       { to: '/superadmin/clients', label: 'Client', icon: Building2 },
       { to: '/superadmin/admins', label: 'Admin', icon: Users },
       { to: '/superadmin/notifications', label: 'Notifications', icon: Bell },
+      { to: '/superadmin/profile', label: 'Profile', icon: UserCircle },
       { to: '/superadmin/settings', label: 'Settings', icon: Settings },
     ],
     admin: [
       { to: '/admin', label: 'Dashboard', icon: LayoutDashboard },
       { to: '/admin/clients', label: 'Clients', icon: Building2 },
       { to: '/admin/notifications', label: 'Notifications', icon: Bell },
+      { to: '/admin/profile', label: 'Profile', icon: UserCircle },
       { divider: true, label: 'Client Operations' },
     ],
     client: [
@@ -92,6 +145,7 @@ export default function Layout({ children }) {
       { to: '/client/inventory', label: 'Inventory & Verify', icon: ClipboardCheck },
       { to: '/client/reports', label: 'Reports', icon: FileBarChart },
       { to: '/client/notifications', label: 'Notifications', icon: Bell },
+      { to: '/client/profile', label: 'Profile', icon: UserCircle },
       { to: '/client/settings', label: 'Settings', icon: Settings },
     ],
   };
@@ -223,23 +277,37 @@ export default function Layout({ children }) {
                 }`}
               >
                 <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-[#5A010E]' : 'text-[#F5C542]/80'}`} />
-                <span>{item.label}</span>
+                <span className="flex-1">{item.label}</span>
+                {item.to.endsWith('/notifications') && unreadCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                      active ? 'bg-[#5A010E] text-[#F5C542]' : 'bg-rose-600 text-white'
+                    }`}
+                  >
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
               </Link>
             );
           })}
         </nav>
 
         <div className="p-4 border-t border-white/10 bg-[#43010A]/40">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="h-9 w-9 rounded-full bg-[#F2E6D4] flex items-center justify-center text-[#5A010E] shadow-xs">
+          <Link
+            to={profileRoute}
+            onClick={() => setSidebarOpen(false)}
+            className="flex items-center gap-3 mb-3 rounded-xl p-1.5 -m-1.5 hover:bg-white/10 transition-colors cursor-pointer"
+            title="View & Edit Profile"
+          >
+            <div className="h-9 w-9 rounded-full bg-[#F2E6D4] flex items-center justify-center text-[#5A010E] shadow-xs shrink-0">
               <ShieldCheck className="h-4 w-4" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-white truncate">
                 {user?.role === 'superadmin' ? 'Super Admin' : user?.name}
               </p>
             </div>
-          </div>
+          </Link>
           <button
             onClick={handleLogout}
             className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#F2E6D4] hover:bg-[#F5C542] px-3 py-2 text-xs font-bold text-[#5A010E] transition-colors"
@@ -267,19 +335,26 @@ export default function Layout({ children }) {
                   ? user.clientId.businessName
                   : user?.role === 'superadmin'
                   ? 'VIZtags Platform Administration'
+                  : user?.city
+                  ? `VIZtags Admin Operations • ${user.city}`
                   : 'VIZtags Admin Operations'}
               </h2>
             </div>
           </div>
 
           <div className="flex items-center gap-3">
-            {user?.role === 'client' && (
+            {user?.role && (
               <Link
-                to="/client/notifications"
-                className="rounded-lg p-2 text-[#5A010E]/80 hover:bg-white/70 hover:text-[#5A010E] transition-colors"
+                to={notifRoute}
+                className="relative rounded-lg p-2 text-[#5A010E]/80 hover:bg-white/70 hover:text-[#5A010E] transition-colors"
                 title="Notifications"
               >
                 <Bell className="h-5 w-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-rose-600 text-white text-[10px] font-bold leading-none shadow-sm">
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
               </Link>
             )}
             <span className="inline-flex items-center rounded-full bg-[#F5C542] border border-[#5A010E]/15 px-2 py-0.5 text-[10px] sm:px-3 sm:py-1 sm:text-xs font-bold text-[#5A010E] capitalize shadow-xs shrink-0">

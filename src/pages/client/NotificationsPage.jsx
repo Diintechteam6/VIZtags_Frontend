@@ -30,11 +30,13 @@ export default function NotificationsPage() {
 
   const markRead = async (id) => {
     await api.patch(`/notifications/${id}/read`);
+    window.dispatchEvent(new Event('viztags-notifications-updated'));
     loadNotifications();
   };
 
   const markAllRead = async () => {
     await api.patch('/notifications/read-all');
+    window.dispatchEvent(new Event('viztags-notifications-updated'));
     loadNotifications();
   };
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
-import { LoadingSpinner, ErrorAlert } from '../../components/Common';
+import { LoadingSpinner, ErrorAlert, DetailModal } from '../../components/Common';
 import { Download, Shield } from 'lucide-react';
 
 export default function ReportsPage() {
@@ -8,6 +8,7 @@ export default function ReportsPage() {
   const [auditLogs, setAuditLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [detailLog, setDetailLog] = useState(null);
 
   useEffect(() => {
     Promise.all([api.get('/reports/summary'), api.get('/audit-logs')])
@@ -122,7 +123,11 @@ export default function ReportsPage() {
           <h2 className="text-base font-semibold text-slate-900">Audit Trail</h2>
         </div>
         {auditLogs.map((log) => (
-          <div key={log._id} className="card p-3.5 space-y-2">
+          <div
+            key={log._id}
+            onClick={() => setDetailLog(log)}
+            className="card p-3.5 space-y-2 cursor-pointer"
+          >
             <div className="flex items-start justify-between gap-2">
               <p className="font-mono text-xs font-semibold text-slate-900 break-all">{log.action}</p>
               <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium capitalize text-slate-600 shrink-0">
@@ -154,7 +159,11 @@ export default function ReportsPage() {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {auditLogs.map((log) => (
-              <tr key={log._id} className="hover:bg-slate-50">
+              <tr
+                key={log._id}
+                onClick={() => setDetailLog(log)}
+                className="hover:bg-slate-50 cursor-pointer"
+              >
                 <td className="px-4 py-3 text-xs text-slate-500">{new Date(log.createdAt).toLocaleString()}</td>
                 <td className="px-4 py-3 text-slate-800">{log.userId?.name || 'System'}</td>
                 <td className="px-4 py-3 capitalize text-slate-600">{log.module}</td>
@@ -164,6 +173,29 @@ export default function ReportsPage() {
           </tbody>
         </table>
       </div>
+
+      <DetailModal
+        open={Boolean(detailLog)}
+        title="Audit Log Details"
+        subtitle={detailLog ? new Date(detailLog.createdAt).toLocaleString() : ''}
+        onClose={() => setDetailLog(null)}
+        fields={
+          detailLog
+            ? [
+                { label: 'Action', value: detailLog.action, mono: true },
+                { label: 'Module', value: detailLog.module },
+                { label: 'Performed By', value: detailLog.userId?.name || 'System' },
+                { label: 'User Email', value: detailLog.userId?.email || '—' },
+                {
+                  label: 'Details',
+                  value: detailLog.details ? JSON.stringify(detailLog.details) : '—',
+                  mono: true,
+                  fullWidth: true,
+                },
+              ]
+            : []
+        }
+      />
     </div>
   );
 }

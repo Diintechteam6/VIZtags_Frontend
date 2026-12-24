@@ -34,7 +34,7 @@ export function getActivePanelRole() {
 
 const api = axios.create({
   baseURL: API_URL,
-  timeout: 8000,
+  timeout: 25000,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -55,9 +55,15 @@ api.interceptors.request.use((config) => {
       config.headers['x-client-id'] = activeClientId;
     }
   } else if (role === 'client') {
-    const clientId = localStorage.getItem('viztags_client_id');
-    if (clientId) {
-      config.headers['x-client-id'] = clientId;
+    try {
+      const rawClientUser = localStorage.getItem(TOKEN_KEYS.client.user);
+      const parsedUser = rawClientUser ? JSON.parse(rawClientUser) : null;
+      const cid = parsedUser?.clientId?._id || parsedUser?.clientId;
+      if (cid) {
+        config.headers['x-client-id'] = cid;
+      }
+    } catch {
+      // backend resolveTenant derives clientId from JWT user
     }
   }
 

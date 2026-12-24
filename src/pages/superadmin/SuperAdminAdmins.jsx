@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Swal from 'sweetalert2';
 import api, { TOKEN_KEYS } from '../../services/api';
-import { LoadingSpinner, ErrorAlert, StatusBadge } from '../../components/Common';
+import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal } from '../../components/Common';
 import { INDIA_STATES, INDIA_STATES_CITIES } from '../../data/indiaStatesCities';
 import { Plus, Power, MoreVertical, LogIn, Edit2, Trash2 } from 'lucide-react';
 
@@ -14,6 +14,7 @@ export default function SuperAdminAdmins() {
   const [showModal, setShowModal] = useState(false);
   const [editingAdmin, setEditingAdmin] = useState(null);
   const [openActionId, setOpenActionId] = useState(null);
+  const [detailAdmin, setDetailAdmin] = useState(null);
   const [form, setForm] = useState({ name: '', email: '', password: '', state: '', city: '', assignedClients: [] });
 
   const loadData = async () => {
@@ -155,7 +156,11 @@ export default function SuperAdminAdmins() {
       {/* Mobile Card View (Zero Horizontal Scroll) */}
       <div className="md:hidden space-y-3">
         {admins.map((a) => (
-          <div key={a._id} className="card p-4 space-y-3">
+          <div
+            key={a._id}
+            onClick={() => setDetailAdmin(a)}
+            className="card p-4 space-y-3 cursor-pointer"
+          >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="font-bold text-sm text-slate-900 truncate">{a.name}</p>
@@ -186,7 +191,7 @@ export default function SuperAdminAdmins() {
               )}
               </div>
             </div>
-            <div className="pt-2 border-t border-slate-100 flex justify-end relative">
+            <div className="pt-2 border-t border-slate-100 flex justify-end relative" onClick={(e) => e.stopPropagation()}>
               <button
                 type="button"
                 onClick={() => setOpenActionId((prev) => (prev === a._id ? null : a._id))}
@@ -262,7 +267,11 @@ export default function SuperAdminAdmins() {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {admins.map((a) => (
-              <tr key={a._id} className="hover:bg-slate-50">
+              <tr
+                key={a._id}
+                onClick={() => setDetailAdmin(a)}
+                className="hover:bg-slate-50 cursor-pointer"
+              >
                 <td className="px-4 py-3 font-medium text-slate-900">{a.name}</td>
                 <td className="px-4 py-3 text-slate-600">{a.email}</td>
                 <td className="px-4 py-3">
@@ -282,7 +291,7 @@ export default function SuperAdminAdmins() {
                 <td className="px-4 py-3">
                   <StatusBadge status={a.status} />
                 </td>
-                <td className="px-4 py-3 text-right relative">
+                <td className="px-4 py-3 text-right relative" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
                     onClick={() => setOpenActionId((prev) => (prev === a._id ? null : a._id))}
@@ -463,6 +472,32 @@ export default function SuperAdminAdmins() {
         </div>,
         document.body
       )}
+
+      <DetailModal
+        open={Boolean(detailAdmin)}
+        title={detailAdmin?.name}
+        subtitle={detailAdmin?.email}
+        onClose={() => setDetailAdmin(null)}
+        fields={
+          detailAdmin
+            ? [
+                { label: 'Full Name', value: detailAdmin.name },
+                { label: 'Email', value: detailAdmin.email },
+                { label: 'State', value: detailAdmin.state || '—' },
+                { label: 'City', value: detailAdmin.city || '—' },
+                { label: 'Status', value: detailAdmin.status },
+                {
+                  label: 'Assigned Clients',
+                  value:
+                    detailAdmin.assignedClients?.length > 0
+                      ? detailAdmin.assignedClients.map((c) => c.businessName).join(', ')
+                      : 'None',
+                  fullWidth: true,
+                },
+              ]
+            : []
+        }
+      />
     </div>
   );
 }

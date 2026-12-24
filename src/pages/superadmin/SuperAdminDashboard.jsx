@@ -9,15 +9,19 @@ export default function SuperAdminDashboard() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    setError('');
     api
       .get('/superadmin/dashboard')
-      .then((res) => setData(res.data))
+      .then((res) => {
+        setData(res.data);
+        setError('');
+      })
       .catch((err) => setError(err.response?.data?.message || 'Failed to load dashboard'))
       .finally(() => setLoading(false));
   }, []);
 
   if (loading) return <LoadingSpinner />;
-  if (error) return <ErrorAlert message={error} />;
+  if (error) return <ErrorAlert message={error} onClose={() => setError('')} />;
 
   const { stats, recentClients, recentActivity } = data;
 
@@ -25,7 +29,7 @@ export default function SuperAdminDashboard() {
     <div className="space-y-6 text-slate-900">
       <div className="flex flex-wrap items-end justify-between gap-2 pb-1">
         <div>
-          <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight whitespace-nowrap">
+          <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight sm:whitespace-nowrap">
             Super Admin Dashboard
           </h1>
         </div>
