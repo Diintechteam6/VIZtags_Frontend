@@ -37,7 +37,9 @@ export default function AdminClients() {
               <div>
                 <h3 className="text-lg font-bold text-slate-900">{c.businessName}</h3>
                 <p className="text-sm text-slate-600">{c.ownerName} • {c.email}</p>
-                <p className="text-xs text-slate-500 mt-1">{c.businessType} • {c.address || 'No address'}</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  {c.businessType}{c.city ? ` • ${c.city}` : ''} • {c.address || 'No address'}
+                </p>
               </div>
               <StatusBadge status={c.status} />
             </div>
@@ -54,6 +56,11 @@ export default function AdminClients() {
             </div>
           </div>
         ))}
+        {clients.length === 0 && (
+          <div className="card p-8 text-center text-sm text-slate-500 md:col-span-2">
+            No clients assigned to your city yet.
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import api from '../services/api';
 import {
   LayoutDashboard,
   Users,
@@ -29,6 +30,21 @@ export default function Layout({ children }) {
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [clientMenuOpen, setClientMenuOpen] = useState(false);
+  const [adminClients, setAdminClients] = useState(() => user?.assignedClients || []);
+
+  useEffect(() => {
+    if (user?.role !== 'admin') return;
+    api
+      .get('/admin/clients')
+      .then((res) => {
+        const list = res.data?.clients || [];
+        setAdminClients(list);
+        if (activeClientId && !list.some((c) => c._id === activeClientId)) {
+          selectClientContext('');
+        }
+      })
+      .catch(() => {});
+  }, [user?.role, user?._id]);
 
   const handleLogout = async () => {
     const role = user?.role;
@@ -49,17 +65,13 @@ export default function Layout({ children }) {
     admin: [
       { to: '/admin', label: 'Dashboard', icon: LayoutDashboard },
       { to: '/admin/clients', label: 'Clients', icon: Building2 },
-      ...(activeClientId
-        ? [
-            { divider: true, label: 'Client Operations' },
-            { to: '/client/products', label: 'Products', icon: Package },
-            { to: '/client/rfid-tags', label: 'RFID Tags', icon: Tags },
-            { to: '/client/printing', label: 'RFID Printing', icon: Printer },
-            { to: '/client/scanning', label: 'RFID Scanner', icon: ScanLine },
-            { to: '/client/inventory', label: 'Inventory & Verify', icon: Boxes },
-            { to: '/client/reports', label: 'Reports & Logs', icon: FileBarChart },
-          ]
-        : []),
+      { divider: true, label: 'Client Operations' },
+      { to: '/client/products', label: 'Products', icon: Package },
+      { to: '/client/rfid-tags', label: 'RFID Tags', icon: Tags },
+      { to: '/client/printing', label: 'RFID Printing', icon: Printer },
+      { to: '/client/scanning', label: 'RFID Scanner', icon: ScanLine },
+      { to: '/client/inventory', label: 'Inventory & Verify', icon: Boxes },
+      { to: '/client/reports', label: 'Reports & Logs', icon: FileBarChart },
     ],
     client: [
       { to: '/client', label: 'Dashboard', icon: LayoutDashboard },
@@ -108,13 +120,13 @@ export default function Layout({ children }) {
           {navItems.map((item, idx) => {
             if (item.divider) {
               const activeClientName =
-                user?.assignedClients?.find((c) => c._id === activeClientId)?.businessName || 'Select Client';
+                adminClients.find((c) => c._id === activeClientId)?.businessName || 'Select Client';
               return (
                 <div key={idx} className="pt-4 pb-1">
                   <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[#F5C542]/80">
                     {item.label}
                   </div>
-                  {user?.role === 'admin' && user.assignedClients?.length > 0 && (
+                  {user?.role === 'admin' && (
                     <div className="mb-1">
                       <button
                         type="button"
@@ -133,27 +145,37 @@ export default function Layout({ children }) {
                       </button>
                       {clientMenuOpen && (
                         <div className="mt-1 ml-4 pl-3 border-l border-white/15 space-y-1">
-                          {user.assignedClients.map((c) => {
-                            const selected = c._id === activeClientId;
-                            return (
-                              <button
-                                key={c._id}
-                                type="button"
-                                onClick={() => {
-                                  selectClientContext(c._id);
-                                  setClientMenuOpen(false);
-                                }}
-                                className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
-                                  selected
-                                    ? 'bg-[#F5C542]/20 text-[#F5C542] font-semibold'
-                                    : 'text-[#F2E6D4]/75 hover:bg-white/10 hover:text-white'
-                                }`}
-                              >
-                                <span className="truncate">{c.businessName}</span>
-                                {selected && <Check className="h-3.5 w-3.5 shrink-0" />}
-                              </button>
-                            );
-                          })}
+                          {adminClients.length > 0 ? (
+                            adminClients.map((c) => {
+                              const selected = c._id === activeClientId;
+                              return (
+                                <button
+                                  key={c._id}
+                                  type="button"
+                                  onClick={() => {
+                                    selectClientContext(c._id);
+                                    setClientMenuOpen(false);
+                                    setSidebarOpen(false);
+                                    if (!location.pathname.startsWith('/client/')) {
+                                      navigate('/client/products');
+                                    }
+                                  }}
+                                  className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
+                                    selected
+                                      ? 'bg-[#F5C542]/20 text-[#F5C542] font-semibold'
+                                      : 'text-[#F2E6D4]/75 hover:bg-white/10 hover:text-white'
+                                  }`}
+                                >
+                                  <span className="truncate">{c.businessName}</span>
+                                  {selected && <Check className="h-3.5 w-3.5 shrink-0" />}
+                                </button>
+                              );
+                            })
+                          ) : (
+                            <p className="px-2.5 py-1.5 text-[11px] text-[#F2E6D4]/60">
+                              No clients in {user?.city || 'assigned list'}
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
@@ -244,7 +266,21 @@ export default function Layout({ children }) {
           key={activeClientId || 'default'}
           className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto"
         >
-          {children}
+          {user?.role === 'admin' && (!activeClientId || adminClients.length === 0) && location.pathname.startsWith('/client/') ? (
+            <div className="card p-10 text-center space-y-2 max-w-lg mx-auto mt-10">
+              <Building2 className="h-8 w-8 text-[#5A010E]/40 mx-auto" />
+              <p className="text-sm font-semibold text-slate-800">
+                {adminClients.length === 0 ? `No Clients in ${user?.city || 'Your Region'}` : 'No Client Selected'}
+              </p>
+              <p className="text-xs text-slate-500">
+                {adminClients.length === 0
+                  ? 'Once a client is registered for this city, select them here to manage their operations.'
+                  : 'Select a client from Client Operations in the sidebar to view and manage their data.'}
+              </p>
+            </div>
+          ) : (
+            children
+          )}
         </main>
       </div>
     </div>
