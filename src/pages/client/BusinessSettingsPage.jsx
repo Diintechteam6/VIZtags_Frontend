@@ -63,7 +63,6 @@ export default function BusinessSettingsPage() {
     <div className="w-full space-y-6">
       <div>
         <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Business Settings & Locations</h1>
-        <p className="text-sm text-slate-500">Manage business profile, RFID duplicate-read window, and store locations</p>
       </div>
 
       <ErrorAlert message={error} onClose={() => setError('')} />

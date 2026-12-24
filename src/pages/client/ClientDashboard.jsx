@@ -29,9 +29,6 @@ export default function ClientDashboard() {
           <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight whitespace-nowrap">
             Business Inventory Dashboard
           </h1>
-          <p className="mt-1 text-xs sm:text-sm text-slate-600">
-            Real-time overview of products, RFID tags, and stock alerts
-          </p>
         </div>
         <div className="flex gap-2">
           <Link to="/client/scanning" className="btn-primary">

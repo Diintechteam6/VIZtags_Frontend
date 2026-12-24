@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, StatusBadge } from '../../components/Common';
-import { Plus, Search, Archive, FolderPlus, Edit2 } from 'lucide-react';
+import { Plus, Search, Archive, FolderPlus, Edit2, QrCode, Printer } from 'lucide-react';
 
 export default function ProductsPage() {
   const [products, setProducts] = useState([]);
@@ -9,24 +10,30 @@ export default function ProductsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [sortBy, setSortBy] = useState('newest');
   const [showProdModal, setShowProdModal] = useState(false);
   const [showCatModal, setShowCatModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [openActionId, setOpenActionId] = useState(null);
+  const [qrProduct, setQrProduct] = useState(null);
 
   const [prodForm, setProdForm] = useState({
     productName: '',
     SKU: '',
     productCode: '',
     categoryId: '',
+    subCategoryId: '',
     description: '',
     costPrice: '',
     sellingPrice: '',
     totalQuantity: 0,
     lowStockThreshold: 10,
+    rackLocation: '',
+    autoGenerateTag: true,
   });
 
-  const [catForm, setCatForm] = useState({ categoryName: '', description: '' });
+  const [catForm, setCatForm] = useState({ categoryName: '', description: '', parentCategoryId: '' });
 
   const loadData = async () => {
     setLoading(true);
@@ -52,11 +59,14 @@ export default function ProductsPage() {
       SKU: '',
       productCode: '',
       categoryId: '',
+      subCategoryId: '',
       description: '',
       costPrice: '',
       sellingPrice: '',
       totalQuantity: 0,
       lowStockThreshold: 10,
+      rackLocation: '',
+      autoGenerateTag: true,
     });
     setShowProdModal(true);
   };
@@ -68,11 +78,14 @@ export default function ProductsPage() {
       SKU: p.SKU,
       productCode: p.productCode || '',
       categoryId: p.categoryId?._id || '',
+      subCategoryId: p.subCategoryId?._id || '',
       description: p.description || '',
       costPrice: p.costPrice || '',
       sellingPrice: p.sellingPrice || '',
       totalQuantity: p.totalQuantity,
       lowStockThreshold: p.lowStockThreshold,
+      rackLocation: p.rackLocation || '',
+      autoGenerateTag: false,
     });
     setShowProdModal(true);
   };
@@ -84,7 +97,13 @@ export default function ProductsPage() {
       if (editingId) {
         await api.put(`/products/${editingId}`, prodForm);
       } else {
-        await api.post('/products', prodForm);
+        const res = await api.post('/products', prodForm);
+        if (res.data?.product) {
+          setQrProduct({
+            ...res.data.product,
+            activeTags: res.data.tag ? [res.data.tag] : [],
+          });
+        }
       }
       setShowProdModal(false);
       loadData();
@@ -107,7 +126,7 @@ export default function ProductsPage() {
     setError('');
     try {
       await api.post('/categories', catForm);
-      setCatForm({ categoryName: '', description: '' });
+      setCatForm({ categoryName: '', description: '', parentCategoryId: '' });
       setShowCatModal(false);
       loadData();
     } catch (err) {
@@ -115,11 +134,29 @@ export default function ProductsPage() {
     }
   };
 
-  const filtered = products.filter(
-    (p) =>
-      p.productName.toLowerCase().includes(search.toLowerCase()) ||
-      p.SKU.toLowerCase().includes(search.toLowerCase())
+  const mainCategories = categories.filter((c) => !c.parentCategoryId);
+  const subCategoriesForSelected = categories.filter(
+    (c) => (c.parentCategoryId?._id || c.parentCategoryId) === prodForm.categoryId
   );
+
+  const filtered = products
+    .filter((p) => {
+      const q = search.toLowerCase();
+      const matchesSearch =
+        p.productName.toLowerCase().includes(q) ||
+        p.SKU.toLowerCase().includes(q) ||
+        (p.rackLocation || '').toLowerCase().includes(q);
+      const matchesCat = !categoryFilter || p.categoryId?._id === categoryFilter;
+      return matchesSearch && matchesCat;
+    })
+    .sort((a, b) => {
+      if (sortBy === 'name_asc') return a.productName.localeCompare(b.productName);
+      if (sortBy === 'stock_asc') return (a.totalQuantity || 0) - (b.totalQuantity || 0);
+      if (sortBy === 'stock_desc') return (b.totalQuantity || 0) - (a.totalQuantity || 0);
+      if (sortBy === 'price_desc') return (b.sellingPrice || 0) - (a.sellingPrice || 0);
+      if (sortBy === 'rack_asc') return (a.rackLocation || 'zzz').localeCompare(b.rackLocation || 'zzz');
+      return 0;
+    });
 
   if (loading) return <LoadingSpinner />;
 
@@ -163,15 +200,43 @@ export default function ProductsPage() {
         ))}
       </div>
 
-      <div className="relative max-w-sm">
-        <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-        <input
-          type="text"
-          placeholder="Search by product name or SKU..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="input-field pl-9"
-        />
+      <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Search by product, SKU, or rack/box..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="input-field pl-9"
+          />
+        </div>
+        <div className="grid grid-cols-2 sm:flex gap-2">
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="input-field sm:w-44"
+          >
+            <option value="">All Categories</option>
+            {categories.map((c) => (
+              <option key={c._id} value={c._id}>
+                {c.categoryName}
+              </option>
+            ))}
+          </select>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+            className="input-field sm:w-44"
+          >
+            <option value="newest">Sort: Latest</option>
+            <option value="name_asc">Name (A → Z)</option>
+            <option value="stock_asc">Stock (Low → High)</option>
+            <option value="stock_desc">Stock (High → Low)</option>
+            <option value="price_desc">Price (High → Low)</option>
+            <option value="rack_asc">Rack / Box (A → Z)</option>
+          </select>
+        </div>
       </div>
 
       {/* Mobile Card View (Zero Horizontal Scroll) */}
@@ -197,6 +262,16 @@ export default function ProductsPage() {
                   <>
                     <div className="fixed inset-0 z-10" onClick={() => setOpenActionId(null)} />
                     <div className="absolute right-0 top-9 z-20 w-36 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg text-left">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenActionId(null);
+                          setQrProduct(p);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#5A010E] hover:bg-[#F2E6D4]/40"
+                      >
+                        <QrCode className="h-3.5 w-3.5" /> Tag & QR
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
@@ -230,7 +305,10 @@ export default function ProductsPage() {
               </div>
               <div>
                 <span className="text-[10px] uppercase text-slate-400 block">Category</span>
-                <span className="font-medium text-slate-800">{p.categoryId?.categoryName || '—'}</span>
+                <span className="font-medium text-slate-800">
+                  {p.categoryId?.categoryName || '—'}
+                  {p.subCategoryId?.categoryName ? ` › ${p.subCategoryId.categoryName}` : ''}
+                </span>
               </div>
               <div>
                 <span className="text-[10px] uppercase text-slate-400 block">Price</span>
@@ -247,6 +325,10 @@ export default function ProductsPage() {
                 >
                   {p.totalQuantity}
                 </span>
+              </div>
+              <div className="col-span-2">
+                <span className="text-[10px] uppercase text-slate-400 block">Rack / Box Location</span>
+                <span className="font-medium text-slate-800">{p.rackLocation || 'Not assigned'}</span>
               </div>
             </div>
 
@@ -271,6 +353,7 @@ export default function ProductsPage() {
             <tr>
               <th className="px-4 py-3">Product</th>
               <th className="px-4 py-3">SKU</th>
+              <th className="px-4 py-3">Rack / Box</th>
               <th className="px-4 py-3">Category</th>
               <th className="px-4 py-3">Price</th>
               <th className="px-4 py-3">Stock</th>
@@ -286,7 +369,21 @@ export default function ProductsPage() {
                   {p.description && <p className="text-xs text-slate-500 truncate max-w-xs">{p.description}</p>}
                 </td>
                 <td className="px-4 py-3 font-mono text-xs text-slate-700">{p.SKU}</td>
-                <td className="px-4 py-3 text-slate-600">{p.categoryId?.categoryName || '—'}</td>
+                <td className="px-4 py-3 text-xs">
+                  {p.rackLocation ? (
+                    <span className="inline-flex items-center rounded-md bg-[#F2E6D4]/70 px-2 py-0.5 font-medium text-[#5A010E]">
+                      {p.rackLocation}
+                    </span>
+                  ) : (
+                    <span className="text-slate-400">—</span>
+                  )}
+                </td>
+                <td className="px-4 py-3 text-slate-600">
+                  {p.categoryId?.categoryName || '—'}
+                  {p.subCategoryId?.categoryName && (
+                    <span className="block text-[11px] text-slate-400">› {p.subCategoryId.categoryName}</span>
+                  )}
+                </td>
                 <td className="px-4 py-3 text-slate-700">
                   ₹{Number(p.sellingPrice || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </td>
@@ -326,6 +423,16 @@ export default function ProductsPage() {
                         onClick={() => setOpenActionId(null)}
                       />
                       <div className="absolute right-4 top-11 z-20 w-36 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg text-left">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenActionId(null);
+                            setQrProduct(p);
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#5A010E] hover:bg-[#F2E6D4]/40"
+                        >
+                          <QrCode className="h-3.5 w-3.5" /> Tag & QR
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -397,10 +504,10 @@ export default function ProductsPage() {
                   <select
                     className="input-field mt-1"
                     value={prodForm.categoryId}
-                    onChange={(e) => setProdForm({ ...prodForm, categoryId: e.target.value })}
+                    onChange={(e) => setProdForm({ ...prodForm, categoryId: e.target.value, subCategoryId: '' })}
                   >
                     <option value="">Uncategorized</option>
-                    {categories.map((c) => (
+                    {mainCategories.map((c) => (
                       <option key={c._id} value={c._id}>
                         {c.categoryName}
                       </option>
@@ -408,13 +515,30 @@ export default function ProductsPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-slate-700">Product Code</label>
-                  <input
-                    className="input-field mt-1"
-                    value={prodForm.productCode}
-                    onChange={(e) => setProdForm({ ...prodForm, productCode: e.target.value })}
-                  />
+                  <label className="text-xs font-medium text-slate-700">Sub-Category</label>
+                  <select
+                    disabled={!prodForm.categoryId}
+                    className="input-field mt-1 disabled:opacity-60"
+                    value={prodForm.subCategoryId}
+                    onChange={(e) => setProdForm({ ...prodForm, subCategoryId: e.target.value })}
+                  >
+                    <option value="">{prodForm.categoryId ? '-- Optional Sub-Category --' : '-- Select Category First --'}</option>
+                    {subCategoriesForSelected.map((sc) => (
+                      <option key={sc._id} value={sc._id}>
+                        {sc.categoryName}
+                      </option>
+                    ))}
+                  </select>
                 </div>
+              </div>
+              <div>
+                <label className="text-xs font-medium text-slate-700">Rack / Box Location</label>
+                <input
+                  placeholder="e.g., Rack A-1 / Box-04"
+                  className="input-field mt-1"
+                  value={prodForm.rackLocation}
+                  onChange={(e) => setProdForm({ ...prodForm, rackLocation: e.target.value })}
+                />
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
@@ -461,6 +585,21 @@ export default function ProductsPage() {
                 </div>
               </div>
               <div>
+                <label className="text-xs font-medium text-slate-700">Parent Category (for Sub-Category)</label>
+                <select
+                  className="input-field mt-1"
+                  value={catForm.parentCategoryId}
+                  onChange={(e) => setCatForm({ ...catForm, parentCategoryId: e.target.value })}
+                >
+                  <option value="">-- Main Category (No Parent) --</option>
+                  {mainCategories.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.categoryName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
                 <label className="text-xs font-medium text-slate-700">Description</label>
                 <textarea
                   rows={2}
@@ -469,6 +608,17 @@ export default function ProductsPage() {
                   onChange={(e) => setProdForm({ ...prodForm, description: e.target.value })}
                 />
               </div>
+              {!editingId && (
+                <label className="flex items-center gap-2 text-xs font-medium text-[#5A010E] bg-[#F2E6D4]/50 border border-[#5A010E]/15 rounded-xl px-3 py-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(prodForm.autoGenerateTag)}
+                    onChange={(e) => setProdForm({ ...prodForm, autoGenerateTag: e.target.checked })}
+                    className="h-4 w-4 accent-[#5A010E]"
+                  />
+                  Auto-generate RFID Tag ID & QR Code on save
+                </label>
+              )}
               <div className="flex justify-end gap-2 pt-3">
                 <button type="button" onClick={() => setShowProdModal(false)} className="btn-secondary">
                   Cancel
@@ -498,6 +648,21 @@ export default function ProductsPage() {
                 />
               </div>
               <div>
+                <label className="text-xs font-medium text-slate-700">Parent Category (for Sub-Category)</label>
+                <select
+                  className="input-field mt-1"
+                  value={catForm.parentCategoryId}
+                  onChange={(e) => setCatForm({ ...catForm, parentCategoryId: e.target.value })}
+                >
+                  <option value="">-- Main Category (No Parent) --</option>
+                  {mainCategories.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.categoryName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
                 <label className="text-xs font-medium text-slate-700">Description</label>
                 <input
                   className="input-field mt-1"
@@ -514,6 +679,50 @@ export default function ProductsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Tag & QR Code Label Preview Modal */}
+      {qrProduct && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-4">
+            <h2 className="text-lg font-bold text-slate-900">RFID Tag & QR Label</h2>
+            <div className="rounded-xl border-2 border-dashed border-[#5A010E]/30 bg-[#F2E6D4]/25 p-4 space-y-3">
+              <div className="flex justify-center bg-white p-3 rounded-lg inline-block mx-auto shadow-xs">
+                <QRCodeSVG
+                  value={JSON.stringify({
+                    sku: qrProduct.SKU,
+                    name: qrProduct.productName,
+                    epc: qrProduct.activeTags?.[0]?.EPC || 'UNASSIGNED',
+                    rack: qrProduct.rackLocation || '',
+                    price: qrProduct.sellingPrice || 0,
+                  })}
+                  size={132}
+                />
+              </div>
+              <div className="text-xs space-y-1">
+                <p className="font-bold text-sm text-slate-900">{qrProduct.productName}</p>
+                <p className="text-slate-600 font-mono">SKU: {qrProduct.SKU}</p>
+                {qrProduct.rackLocation && (
+                  <p className="text-[#5A010E] font-semibold">Rack / Box: {qrProduct.rackLocation}</p>
+                )}
+                <p className="font-bold text-slate-900">
+                  ₹{Number(qrProduct.sellingPrice || 0).toLocaleString('en-IN')}
+                </p>
+                <p className="font-mono text-[11px] bg-white border border-slate-200 rounded px-2 py-1 text-slate-700 break-all">
+                  Tag EPC: {qrProduct.activeTags?.[0]?.EPC || 'No Tag Assigned'}
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setQrProduct(null)} className="btn-secondary">
+                Close
+              </button>
+              <button type="button" onClick={() => window.print()} className="btn-primary">
+                <Printer className="h-4 w-4" /> Print Label
+              </button>
+            </div>
           </div>
         </div>
       )}

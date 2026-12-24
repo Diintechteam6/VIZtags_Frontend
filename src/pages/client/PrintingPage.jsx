@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, StatusBadge } from '../../components/Common';
 import { Printer, Plus, RotateCcw, Code } from 'lucide-react';
@@ -289,15 +290,35 @@ export default function PrintingPage() {
       </div>
 
       {zplPreview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-          <div className="bg-white rounded-xl max-w-lg w-full p-6 shadow-xl">
-            <h2 className="text-lg font-bold text-slate-900 mb-2">ZPL RFID Encoding Payload</h2>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+            <h2 className="text-lg font-bold text-slate-900">RFID Sticker & ZPL Payload</h2>
+            <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-[#F2E6D4]/25 p-3">
+              <div className="bg-white p-2 rounded-lg shrink-0">
+                <QRCodeSVG
+                  value={JSON.stringify({
+                    name: zplPreview.productId?.productName,
+                    epc: zplPreview.EPC,
+                    format: zplPreview.labelFormat,
+                  })}
+                  size={76}
+                />
+              </div>
+              <div className="min-w-0 text-xs space-y-0.5">
+                <p className="font-bold text-sm text-slate-900 truncate">{zplPreview.productId?.productName}</p>
+                <p className="font-mono text-slate-600 break-all">EPC: {zplPreview.EPC}</p>
+                <p className="text-slate-500">Format: {zplPreview.labelFormat}</p>
+              </div>
+            </div>
             <pre className="bg-slate-900 text-emerald-400 p-4 rounded-lg text-xs overflow-x-auto">
               {zplPreview.zplCommand}
             </pre>
-            <div className="flex justify-end pt-4">
+            <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setZplPreview(null)} className="btn-secondary">
                 Close
+              </button>
+              <button onClick={() => window.print()} className="btn-primary">
+                <Printer className="h-4 w-4" /> Print Sticker
               </button>
             </div>
           </div>

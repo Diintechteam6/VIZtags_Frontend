@@ -135,9 +135,6 @@ export default function ScanningPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg sm:text-2xl font-bold text-slate-900">RFID Scanner & Sessions</h1>
-          <p className="text-xs sm:text-sm text-slate-500">
-            Connect RFID readers, capture tag reads with duplicate filtering, and detect unknown tags
-          </p>
         </div>
         <button
           onClick={() => setShowReaderModal(true)}
@@ -174,6 +171,8 @@ export default function ScanningPage() {
                 value={sessionType}
                 onChange={(e) => setSessionType(e.target.value)}
               >
+                <option value="morning_check">Morning Check (Opening)</option>
+                <option value="evening_check">Evening Check (Closing)</option>
                 <option value="verification">Inventory Verification</option>
                 <option value="stock_in">Stock In</option>
                 <option value="stock_out">Stock Out</option>
@@ -233,6 +232,7 @@ export default function ScanningPage() {
                     {rec.productId ? (
                       <span className="font-medium text-slate-800 truncate">
                         {rec.productId.productName} ({rec.productId.SKU})
+                        {rec.productId.rackLocation ? ` • ${rec.productId.rackLocation}` : ''}
                       </span>
                     ) : (
                       <span className="text-rose-600 font-medium">Unregistered / Unknown Tag</span>
@@ -250,6 +250,7 @@ export default function ScanningPage() {
                   <tr>
                     <th className="px-3 py-2">EPC</th>
                     <th className="px-3 py-2">Product</th>
+                    <th className="px-3 py-2">Rack / Box</th>
                     <th className="px-3 py-2">Read Count</th>
                     <th className="px-3 py-2">Status</th>
                   </tr>
@@ -266,6 +267,9 @@ export default function ScanningPage() {
                         ) : (
                           <span className="text-rose-600 font-medium">Unregistered / Unknown Tag</span>
                         )}
+                      </td>
+                      <td className="px-3 py-2 text-xs text-slate-600">
+                        {rec.productId?.rackLocation || '—'}
                       </td>
                       <td className="px-3 py-2">{rec.readCount}</td>
                       <td className="px-3 py-2">

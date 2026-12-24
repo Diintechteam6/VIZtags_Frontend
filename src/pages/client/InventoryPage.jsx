@@ -93,9 +93,6 @@ export default function InventoryPage() {
     <div className="space-y-5 sm:space-y-6">
       <div>
         <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Inventory & RFID Verification</h1>
-        <p className="text-xs sm:text-sm text-slate-500">
-          Controlled stock in/out, adjustments, physical verification against RFID scans, and movement history
-        </p>
       </div>
 
       <ErrorAlert message={error} onClose={() => setError('')} />
@@ -287,6 +284,85 @@ export default function InventoryPage() {
               )}
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Morning vs Evening Check & Rack Analytics */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+        {/* Rack / Box Wise Stock */}
+        <div className="card p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold text-slate-900">Rack / Box Wise Stock</h2>
+            <span className="text-[11px] font-medium text-slate-500">{products.length} items</span>
+          </div>
+          <div className="space-y-2 max-h-56 overflow-y-auto">
+            {Object.entries(
+              products.reduce((acc, p) => {
+                const rack = p.rackLocation?.trim() || 'Unassigned Rack';
+                if (!acc[rack]) acc[rack] = { units: 0, value: 0, items: 0 };
+                acc[rack].items += 1;
+                acc[rack].units += p.totalQuantity || 0;
+                acc[rack].value += (p.totalQuantity || 0) * (p.sellingPrice || 0);
+                return acc;
+              }, {})
+            ).map(([rack, info]) => (
+              <div
+                key={rack}
+                className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs"
+              >
+                <div>
+                  <p className="font-semibold text-slate-900">{rack}</p>
+                  <p className="text-[11px] text-slate-500">{info.items} products • {info.units} units</p>
+                </div>
+                <span className="font-bold text-[#5A010E]">
+                  ₹{Number(info.value).toLocaleString('en-IN')}
+                </span>
+              </div>
+            ))}
+            {products.length === 0 && (
+              <p className="text-xs text-slate-500 py-4 text-center">No products in inventory yet.</p>
+            )}
+          </div>
+        </div>
+
+        {/* Morning vs Evening Check Summary */}
+        <div className="card p-4 sm:p-5 space-y-3">
+          <h2 className="text-base font-semibold text-slate-900">Morning vs Evening Check</h2>
+          <p className="text-xs text-slate-500">
+            Compare opening (Morning) vs closing (Evening) RFID scans to track items sold or moved.
+          </p>
+          {(() => {
+            const morning = sessions.find((s) => s.sessionType === 'morning_check' && s.status === 'completed') ||
+              sessions.find((s) => s.sessionType === 'morning_check');
+            const evening = sessions.find((s) => s.sessionType === 'evening_check' && s.status === 'completed') ||
+              sessions.find((s) => s.sessionType === 'evening_check');
+            const mCount = morning?.uniqueTagsCount ?? null;
+            const eCount = evening?.uniqueTagsCount ?? null;
+            const diff = mCount !== null && eCount !== null ? Math.max(0, mCount - eCount) : null;
+            return (
+              <div className="grid grid-cols-3 gap-2 pt-1 text-center">
+                <div className="rounded-xl bg-[#F2E6D4]/60 p-3">
+                  <span className="text-[10px] uppercase font-semibold text-[#5A010E] block">Morning</span>
+                  <span className="text-lg font-extrabold text-slate-900">{mCount !== null ? mCount : '—'}</span>
+                  <span className="block text-[10px] text-slate-500">
+                    {morning ? new Date(morning.startedAt).toLocaleDateString() : 'No scan'}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-amber-50 p-3">
+                  <span className="text-[10px] uppercase font-semibold text-amber-800 block">Evening</span>
+                  <span className="text-lg font-extrabold text-slate-900">{eCount !== null ? eCount : '—'}</span>
+                  <span className="block text-[10px] text-slate-500">
+                    {evening ? new Date(evening.startedAt).toLocaleDateString() : 'No scan'}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-emerald-50 p-3">
+                  <span className="text-[10px] uppercase font-semibold text-emerald-700 block">Sold / Moved</span>
+                  <span className="text-lg font-extrabold text-emerald-700">{diff !== null ? diff : '—'}</span>
+                  <span className="block text-[10px] text-slate-500">Difference</span>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
 
