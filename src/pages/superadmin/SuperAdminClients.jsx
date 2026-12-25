@@ -436,11 +436,21 @@ export default function SuperAdminClients() {
       {showModal &&
         createPortal(
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6">
-            <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl max-h-[88vh] overflow-y-auto">
-            <h2 className="text-lg font-bold text-slate-900 mb-4">
-              {editingClient ? 'Edit Client Business' : 'Register New Client Business'}
-            </h2>
-            <form onSubmit={handleSave} autoComplete="off" className="space-y-3">
+            <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
+              <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+                <h2 className="text-lg font-bold text-slate-900">
+                  {editingClient ? 'Edit Client Business' : 'Register New Client Business'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowModal(false)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <form onSubmit={handleSave} autoComplete="off" className="flex-1 flex flex-col min-h-0">
+                <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-4 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-medium text-slate-700">Business Name *</label>
@@ -629,56 +639,60 @@ export default function SuperAdminClients() {
                   />
                 </div>
               </div>
-              <div>
-                <label className="text-xs font-medium text-slate-700">Shop Logo</label>
-                <div className="mt-1 flex items-center gap-3">
-                  {form.logo ? (
-                    <div className="relative h-14 w-14 rounded-xl border border-slate-200 overflow-hidden bg-slate-50 shrink-0">
-                      <img src={form.logo} alt="Shop Logo" className="h-full w-full object-cover" />
-                      <button
-                        type="button"
-                        onClick={() => setForm({ ...form, logo: '' })}
-                        className="absolute top-0.5 right-0.5 rounded-full bg-white/90 p-0.5 text-rose-600 shadow hover:bg-white"
-                        title="Remove logo"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="h-14 w-14 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-slate-400 shrink-0">
-                      <ImagePlus className="h-5 w-5" />
-                    </div>
-                  )}
-                  <label className="flex-1 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors">
-                    <span>{form.logo ? 'Change Shop Logo' : 'Upload Shop Logo (PNG/JPG)'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        try {
-                          const dataUrl = await fileToCompressedLogoDataUrl(file);
-                          setForm((prev) => ({ ...prev, logo: dataUrl }));
-                        } catch (err) {
-                          setError(err.message);
-                        }
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+                <div>
+                  <label className="text-xs font-medium text-slate-700">Shop Logo</label>
+                  <div className="mt-1 flex items-center gap-2.5">
+                    {form.logo ? (
+                      <div className="relative h-11 w-11 rounded-xl border border-slate-200 overflow-hidden bg-slate-50 shrink-0">
+                        <img src={form.logo} alt="Shop Logo" className="h-full w-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => setForm({ ...form, logo: '' })}
+                          className="absolute top-0.5 right-0.5 rounded-full bg-white/90 p-0.5 text-rose-600 shadow hover:bg-white"
+                          title="Remove logo"
+                        >
+                          <X className="h-2.5 w-2.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="h-11 w-11 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-slate-400 shrink-0">
+                        <ImagePlus className="h-4 w-4" />
+                      </div>
+                    )}
+                    <label className="flex-1 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors truncate">
+                      <span>{form.logo ? 'Change Logo' : 'Upload Logo (PNG/JPG)'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          try {
+                            const dataUrl = await fileToCompressedLogoDataUrl(file);
+                            setForm((prev) => ({ ...prev, logo: dataUrl }));
+                          } catch (err) {
+                            setError(err.message);
+                          }
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-700">Address</label>
+                  <input
+                    placeholder="Shop / street address..."
+                    className="input-field mt-1"
+                    value={form.address}
+                    onChange={(e) => setForm({ ...form, address: e.target.value })}
+                  />
                 </div>
               </div>
-              <div>
-                <label className="text-xs font-medium text-slate-700">Address</label>
-                <input
-                  className="input-field mt-1"
-                  value={form.address}
-                  onChange={(e) => setForm({ ...form, address: e.target.value })}
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-3">
+                </div>
+              <div className="px-5 sm:px-6 py-3.5 border-t border-slate-100 bg-slate-50/70 flex justify-end gap-2 shrink-0">
                 <button type="button" onClick={() => setShowModal(false)} className="btn-secondary">
                   Cancel
                 </button>

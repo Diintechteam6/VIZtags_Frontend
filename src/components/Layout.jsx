@@ -23,6 +23,8 @@ import {
   LogIn,
   ShoppingCart,
   Receipt,
+  HelpCircle,
+  Store,
 } from 'lucide-react';
 
 export default function Layout({ children }) {
@@ -69,7 +71,17 @@ export default function Layout({ children }) {
           if (active) setUnreadCount((data.inbox || []).filter((n) => !n.isRead).length);
         } else if (user.role === 'client') {
           const { data } = await api.get('/notifications');
-          if (active) setUnreadCount((data.notifications || []).filter((n) => !n.isRead).length);
+          if (active) {
+            setUnreadCount(
+              (data.notifications || []).filter(
+                (n) =>
+                  !n.isRead &&
+                  (n.senderRole === 'admin' ||
+                    n.senderRole === 'superadmin' ||
+                    (n.type !== 'low_stock' && n.type !== 'discrepancy'))
+              ).length
+            );
+          }
         }
       } catch {
         // ignore background badge fetch errors
@@ -140,7 +152,8 @@ export default function Layout({ children }) {
       { to: '/client/checkout', label: 'Checkout', icon: ShoppingCart },
       { to: '/client/invoices', label: 'History', icon: Receipt },
       { to: '/client/reports', label: 'Reports', icon: FileBarChart },
-      { to: '/client/notifications', label: 'Notifications', icon: Bell },
+      { to: '/client/store', label: 'Store', icon: Store },
+      { to: '/client/notifications', label: 'Help', icon: HelpCircle },
     ],
   };
 
@@ -357,22 +370,10 @@ export default function Layout({ children }) {
           </div>
 
           <div className="flex items-center gap-3">
-            {user?.role && (
-              <Link
-                to={notifRoute}
-                className="relative rounded-lg p-2 text-[#5A010E]/80 hover:bg-white/70 hover:text-[#5A010E] transition-colors"
-                title="Notifications"
-              >
-                <Bell className="h-5 w-5" />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-rose-600 text-white text-[10px] font-bold leading-none shadow-sm">
-                    {unreadCount > 99 ? '99+' : unreadCount}
-                  </span>
-                )}
-              </Link>
-            )}
             <span className="inline-flex items-center rounded-full bg-[#F5C542] border border-[#5A010E]/15 px-2 py-0.5 text-[10px] sm:px-3 sm:py-1 sm:text-xs font-bold text-[#5A010E] capitalize shadow-xs shrink-0">
-              {user?.role}
+              {user?.role === 'client'
+                ? user?.name || user?.clientId?.ownerName || user?.clientId?.businessName || user?.role
+                : user?.role}
             </span>
           </div>
         </header>

@@ -2,15 +2,27 @@ import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, Pagination } from '../../components/Common';
 import { confirmAction } from '../../utils/confirmDialog';
-import { Bell, CheckCheck, Send, AlertCircle, Search, Trash2 } from 'lucide-react';
+import { Bell, CheckCheck, Send, Search, Trash2, LifeBuoy, TicketCheck } from 'lucide-react';
+
+const COMMON_HELP_PROBLEMS = [
+  { label: 'RFID Printer Not Connecting / Print Issue', category: 'RFID Printing' },
+  { label: 'RFID Scanner / Reader Not Detecting Tags', category: 'RFID Scanner' },
+  { label: 'Damaged / Unreadable RFID Tag Replacement', category: 'RFID Tags' },
+  { label: 'Stock Count / Verification Mismatch', category: 'Inventory & Verify' },
+  { label: 'Checkout / Billing / Invoice Issue', category: 'Checkout & History' },
+  { label: 'Product / Category / Stock In-Out Issue', category: 'Products & Stock' },
+  { label: 'Login / Password / Shop Settings Issue', category: 'Settings' },
+  { label: 'Other Issue', category: 'General Help' },
+];
 
 export default function NotificationsPage() {
   const [notifications, setNotifications] = useState([]);
   const [sentRequests, setSentRequests] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
-  const [reqForm, setReqForm] = useState({ title: '', message: '', recipient: 'admin' });
+  const [reqForm, setReqForm] = useState({ category: '', title: '', message: '' });
   const [search, setSearch] = useState('');
   const [readFilter, setReadFilter] = useState('all');
   const [page, setPage] = useState(1);
@@ -20,8 +32,20 @@ export default function NotificationsPage() {
     setLoading(true);
     try {
       const { data } = await api.get('/notifications');
-      setNotifications(data.notifications || []);
-      setSentRequests(data.sentRequests || []);
+      const adminMsgs = (data.notifications || []).filter(
+        (n) =>
+          n.senderRole === 'admin' ||
+          n.senderRole === 'superadmin' ||
+          (n.type !== 'low_stock' && n.type !== 'discrepancy')
+      );
+      setNotifications(adminMsgs);
+      const seenTitles = new Set();
+      const uniqueTickets = (data.sentRequests || []).filter((r) => {
+        if (seenTitles.has(r.title)) return false;
+        seenTitles.add(r.title);
+        return true;
+      });
+      setSentRequests(uniqueTickets);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load notifications');
     } finally {
@@ -77,17 +101,33 @@ export default function NotificationsPage() {
   const safePage = Math.min(page, totalPages);
   const paginatedNotifications = filteredNotifications.slice((safePage - 1) * pageSize, safePage * pageSize);
 
+  const handleSelectProblem = (problem) => {
+    setReqForm((prev) => ({
+      ...prev,
+      category: problem.category,
+      title: problem.label === 'Other Issue' ? '' : problem.label,
+    }));
+  };
+
   const handleSendRequest = async (e) => {
     e.preventDefault();
     setError('');
     setSuccessMsg('');
+    setSubmitting(true);
     try {
-      await api.post('/notifications/support-request', reqForm);
-      setSuccessMsg('Your problem request has been sent.');
-      setReqForm({ title: '', message: '', recipient: 'admin' });
+      const { data } = await api.post('/notifications/support-request', {
+        ...reqForm,
+        recipient: 'both',
+      });
+      setSuccessMsg(
+        `Help Ticket ${data.ticketId || ''} created and sent to both your City Admin and Super Admin.`
+      );
+      setReqForm({ category: '', title: '', message: '' });
       loadNotifications();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to send request');
+      setError(err.response?.data?.message || 'Failed to create help ticket');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -97,7 +137,7 @@ export default function NotificationsPage() {
     <div className="w-full space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Notifications & Support</h1>
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Help</h1>
         </div>
         <button onClick={markAllRead} className="btn-secondary text-xs">
           <CheckCheck className="h-4 w-4" /> Mark All Read
@@ -106,35 +146,48 @@ export default function NotificationsPage() {
 
       <ErrorAlert message={error} onClose={() => setError('')} />
       {successMsg && (
-        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-          {successMsg}
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700 flex items-center gap-2">
+          <TicketCheck className="h-4 w-4 shrink-0" />
+          <span>{successMsg}</span>
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Send Support Request */}
-        <div className="card p-5 space-y-4">
-          <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-            <AlertCircle className="h-4 w-4 text-[#5A010E]" />
-            <h2 className="text-base font-bold text-slate-900">Report a Problem</h2>
+        {/* Create Help Ticket */}
+        <div className="card p-5 space-y-4 h-fit">
+          <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
+            <LifeBuoy className="h-4 w-4 text-[#5A010E]" />
+            <h2 className="text-base font-bold text-slate-900">Create Help Ticket</h2>
           </div>
-          <form onSubmit={handleSendRequest} className="space-y-3">
+
+          <form onSubmit={handleSendRequest} className="space-y-3.5">
             <div>
-              <label className="text-xs font-medium text-slate-700">Send Request To</label>
+              <label className="text-xs font-medium text-slate-700">Select Common Problem</label>
               <select
                 className="input-field mt-1"
-                value={reqForm.recipient}
-                onChange={(e) => setReqForm({ ...reqForm, recipient: e.target.value })}
+                value={reqForm.category}
+                onChange={(e) => {
+                  const selected = COMMON_HELP_PROBLEMS.find((p) => p.category === e.target.value);
+                  if (selected) {
+                    handleSelectProblem(selected);
+                  } else {
+                    setReqForm((prev) => ({ ...prev, category: '' }));
+                  }
+                }}
               >
-                <option value="admin">My City Admin</option>
-                <option value="superadmin">Super Admin</option>
+                <option value="">Choose an issue...</option>
+                {COMMON_HELP_PROBLEMS.map((p) => (
+                  <option key={p.category} value={p.category}>
+                    {p.category} — {p.label}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
               <label className="text-xs font-medium text-slate-700">Problem Subject *</label>
               <input
                 required
-                placeholder="e.g., Printer not connecting, Tag issue..."
+                placeholder="Select problem above or type subject..."
                 className="input-field mt-1"
                 value={reqForm.title}
                 onChange={(e) => setReqForm({ ...reqForm, title: e.target.value })}
@@ -144,26 +197,27 @@ export default function NotificationsPage() {
               <label className="text-xs font-medium text-slate-700">Description *</label>
               <textarea
                 required
-                rows={3}
-                placeholder="Describe the problem..."
+                rows={4}
+                placeholder="Describe what happened in detail..."
                 className="input-field mt-1"
                 value={reqForm.message}
                 onChange={(e) => setReqForm({ ...reqForm, message: e.target.value })}
               />
             </div>
-            <button type="submit" className="btn-primary w-full justify-center">
-              <Send className="h-4 w-4" /> Send Request
+            <button type="submit" disabled={submitting} className="btn-primary w-full justify-center py-2.5">
+              <Send className="h-4 w-4" /> {submitting ? 'Creating Ticket...' : 'Create Help Ticket'}
             </button>
           </form>
 
           {sentRequests.length > 0 && (
             <div className="pt-3 border-t border-slate-100 space-y-2">
-              <p className="text-xs font-semibold text-slate-500 uppercase">My Recent Requests</p>
-              <div className="space-y-2 max-h-40 overflow-y-auto">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">My Help Tickets</p>
+              <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
                 {sentRequests.map((r) => (
-                  <div key={r._id} className="rounded-lg bg-slate-50 border border-slate-100 p-2.5 text-xs">
-                    <p className="font-semibold text-slate-800">{r.title}</p>
-                    <p className="text-slate-500 text-[11px] truncate">{r.message}</p>
+                  <div key={r._id} className="rounded-xl bg-[#FAF6F0] border border-[#5A010E]/10 p-3 text-xs space-y-1">
+                    <p className="font-semibold text-slate-900">{r.title}</p>
+                    <p className="text-slate-600 text-[11px] line-clamp-2">{r.message}</p>
+                    <p className="text-[10px] text-slate-400">{new Date(r.createdAt).toLocaleString()}</p>
                   </div>
                 ))}
               </div>
@@ -178,7 +232,7 @@ export default function NotificationsPage() {
               <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Search notifications..."
+                placeholder="Search admin messages..."
                 value={search}
                 onChange={(e) => {
                   setSearch(e.target.value);
@@ -238,7 +292,9 @@ export default function NotificationsPage() {
               </div>
             ))}
             {paginatedNotifications.length === 0 && (
-              <div className="p-8 text-center text-sm text-slate-500">No notifications found.</div>
+              <div className="p-8 text-center text-sm text-slate-500">
+                No messages from Admin or Super Admin yet.
+              </div>
             )}
           </div>
 
