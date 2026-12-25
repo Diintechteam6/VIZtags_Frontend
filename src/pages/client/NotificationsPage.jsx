@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, Pagination } from '../../components/Common';
+import { confirmAction } from '../../utils/confirmDialog';
 import { Bell, CheckCheck, Send, AlertCircle, Search, Trash2 } from 'lucide-react';
 
 export default function NotificationsPage() {
@@ -45,7 +46,12 @@ export default function NotificationsPage() {
   };
 
   const handleDeleteNotification = async (id) => {
-    if (!window.confirm('Delete this notification?')) return;
+    const ok = await confirmAction({
+      title: 'Delete Notification?',
+      text: 'This notification will be permanently removed.',
+      confirmText: 'Yes, Delete',
+    });
+    if (!ok) return;
     try {
       await api.delete(`/notifications/${id}`);
       window.dispatchEvent(new Event('viztags-notifications-updated'));

@@ -1,10 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, DetailModal, Pagination } from '../../components/Common';
-import { Download, Shield, Search } from 'lucide-react';
+import { Shield, Search } from 'lucide-react';
 
 export default function ReportsPage() {
-  const [report, setReport] = useState(null);
   const [auditLogs, setAuditLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -15,80 +14,14 @@ export default function ReportsPage() {
   const pageSize = 12;
 
   useEffect(() => {
-    Promise.all([api.get('/reports/summary'), api.get('/audit-logs')])
-      .then(([rRes, aRes]) => {
-        setReport(rRes.data.report);
-        setAuditLogs(aRes.data.logs);
+    api
+      .get('/audit-logs')
+      .then((aRes) => {
+        setAuditLogs(aRes.data.logs || []);
       })
-      .catch((err) => setError(err.response?.data?.message || 'Failed to load reports'))
+      .catch((err) => setError(err.response?.data?.message || 'Failed to load audit logs'))
       .finally(() => setLoading(false));
   }, []);
-
-  const buildCsvFromState = (type) => {
-    let headers = [];
-    let rows = [];
-    if (type === 'products' || type === 'inventory') {
-      headers = ['Product Name', 'SKU', 'Category', 'Quantity', 'Low Stock Threshold', 'Selling Price', 'Status'];
-      rows = (report?.products || []).map((p) => [
-        `"${(p.productName || '').replace(/"/g, '""')}"`,
-        `"${p.SKU || ''}"`,
-        `"${p.categoryId?.categoryName || 'Uncategorized'}"`,
-        p.totalQuantity ?? 0,
-        p.lowStockThreshold ?? 0,
-        p.sellingPrice || 0,
-        p.status || 'active',
-      ]);
-    } else if (type === 'tags') {
-      headers = ['EPC', 'Tag Type', 'Status', 'Product Name', 'SKU', 'Assigned At'];
-      rows = (report?.tags || []).map((t) => [
-        t.EPC || '',
-        t.tagType || '',
-        t.status || '',
-        `"${(t.productId?.productName || 'Unassigned').replace(/"/g, '""')}"`,
-        `"${t.productId?.SKU || ''}"`,
-        t.assignedAt ? new Date(t.assignedAt).toISOString() : '',
-      ]);
-    } else if (type === 'movements') {
-      headers = ['Date', 'Product', 'SKU', 'Type', 'Quantity', 'Previous', 'New', 'Reference', 'Performed By'];
-      rows = (report?.transactions || []).map((tx) => [
-        new Date(tx.createdAt).toISOString(),
-        `"${(tx.productId?.productName || '').replace(/"/g, '""')}"`,
-        `"${tx.productId?.SKU || ''}"`,
-        tx.transactionType || '',
-        tx.quantity ?? 0,
-        tx.previousQuantity ?? 0,
-        tx.newQuantity ?? 0,
-        `"${(tx.reference || '').replace(/"/g, '""')}"`,
-        `"${tx.performedBy?.name || ''}"`,
-      ]);
-    }
-    return [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-  };
-
-  const triggerCsvDownload = (csvText, type) => {
-    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `viztags-${type}-report.csv`);
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => window.URL.revokeObjectURL(url), 1000);
-  };
-
-  const downloadCsv = async (type) => {
-    try {
-      const response = await api.get(`/reports/export?type=${type}`, { responseType: 'text' });
-      triggerCsvDownload(response.data, type);
-    } catch (err) {
-      if (report) {
-        triggerCsvDownload(buildCsvFromState(type), type);
-      } else {
-        setError(err.response?.data?.message || 'Failed to export CSV report');
-      }
-    }
-  };
 
   const modules = [...new Set(auditLogs.map((l) => l.module).filter(Boolean))];
   const filteredLogs = auditLogs.filter((l) => {
@@ -116,25 +49,6 @@ export default function ReportsPage() {
       </div>
 
       <ErrorAlert message={error} onClose={() => setError('')} />
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {[
-          { type: 'products', label: 'Product Catalog Report', count: report?.products?.length || 0 },
-          { type: 'inventory', label: 'Inventory Valuation Report', count: report?.products?.length || 0 },
-          { type: 'tags', label: 'RFID Tag Assignment Report', count: report?.tags?.length || 0 },
-          { type: 'movements', label: 'Stock Movement Report', count: report?.transactions?.length || 0 },
-        ].map((item) => (
-          <div key={item.type} className="card p-3 sm:p-4 flex flex-col justify-between gap-2.5 sm:gap-3">
-            <div>
-              <h3 className="text-xs sm:text-sm font-semibold text-slate-900 leading-snug">{item.label}</h3>
-              <p className="text-[11px] sm:text-xs text-slate-500 mt-1">{item.count} records</p>
-            </div>
-            <button onClick={() => downloadCsv(item.type)} className="btn-secondary px-2.5 py-1.5 text-[11px] sm:text-xs w-full justify-center">
-              <Download className="h-3.5 w-3.5 shrink-0" /> Export CSV
-            </button>
-          </div>
-        ))}
-      </div>
 
       {/* Search & Filter Audit Trail */}
       <div className="card p-3 sm:p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">

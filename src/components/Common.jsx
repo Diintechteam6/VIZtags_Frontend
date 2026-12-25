@@ -55,6 +55,8 @@ export function StatusBadge({ status }) {
     retrying: 'bg-amber-50 text-amber-700 border-amber-200',
     unexpected: 'bg-amber-50 text-amber-700 border-amber-200',
     inactive: 'bg-slate-100 text-slate-600 border-slate-200',
+    disabled: 'bg-slate-100 text-slate-600 border-slate-200',
+    unknown: 'bg-amber-50 text-amber-700 border-amber-200',
     offline: 'bg-slate-100 text-slate-600 border-slate-200',
     disconnected: 'bg-slate-100 text-slate-600 border-slate-200',
     archived: 'bg-slate-100 text-slate-600 border-slate-200',

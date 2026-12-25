@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal, Pagination } from '../../components/Common';
+import { confirmAction } from '../../utils/confirmDialog';
 import { Play, Square, Plus, Radio, Send, Trash2, Search } from 'lucide-react';
 
 export default function ScanningPage() {
@@ -134,7 +136,12 @@ export default function ScanningPage() {
   };
 
   const handleDeleteSession = async (s) => {
-    if (!window.confirm('Delete this scan session and its read records?')) return;
+    const ok = await confirmAction({
+      title: 'Delete Scan Session?',
+      text: 'Delete this scan session and its read records?',
+      confirmText: 'Yes, Delete',
+    });
+    if (!ok) return;
     try {
       await api.delete(`/scan-sessions/${s._id}`);
       loadData();
@@ -144,7 +151,13 @@ export default function ScanningPage() {
   };
 
   const handleDeleteReader = async (readerId) => {
-    if (!readerId || !window.confirm('Delete selected RFID reader?')) return;
+    if (!readerId) return;
+    const ok = await confirmAction({
+      title: 'Delete RFID Reader?',
+      text: 'Delete selected RFID reader?',
+      confirmText: 'Yes, Delete',
+    });
+    if (!ok) return;
     try {
       await api.delete(`/readers/${readerId}`);
       setSelectedReader('');
@@ -280,7 +293,15 @@ export default function ScanningPage() {
                 <div key={rec._id} className="rounded-xl border border-slate-200 p-3 space-y-1.5 bg-slate-50/50">
                   <div className="flex items-start justify-between gap-2">
                     <p className="font-mono text-xs font-semibold text-slate-900 break-all">{rec.EPC}</p>
-                    <StatusBadge status={rec.isUnknown ? 'missing' : 'matched'} />
+                    <StatusBadge
+                      status={
+                        rec.isUnknown
+                          ? 'unknown'
+                          : rec.tagStatus && rec.tagStatus !== 'active'
+                          ? 'disabled'
+                          : 'matched'
+                      }
+                    />
                   </div>
                   <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-100">
                     {rec.productId ? (
@@ -327,7 +348,15 @@ export default function ScanningPage() {
                       </td>
                       <td className="px-3 py-2">{rec.readCount}</td>
                       <td className="px-3 py-2">
-                        <StatusBadge status={rec.isUnknown ? 'missing' : 'matched'} />
+                        <StatusBadge
+                          status={
+                            rec.isUnknown
+                              ? 'unknown'
+                              : rec.tagStatus && rec.tagStatus !== 'active'
+                              ? 'disabled'
+                              : 'matched'
+                          }
+                        />
                       </td>
                     </tr>
                   ))}
@@ -472,70 +501,80 @@ export default function ScanningPage() {
         onPageChange={setPage}
       />
 
-      {showReaderModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl">
-            <h2 className="text-lg font-bold text-slate-900 mb-4">Register RFID Reader</h2>
-            <form onSubmit={handleRegisterReader} className="space-y-3">
-              <div>
-                <label className="text-xs font-medium text-slate-700">Reader Name *</label>
-                <input
-                  required
-                  className="input-field mt-1"
-                  value={readerForm.readerName}
-                  onChange={(e) => setReaderForm({ ...readerForm, readerName: e.target.value })}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
+      {showReaderModal &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6"
+            onClick={() => setShowReaderModal(false)}
+          >
+            <div
+              className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h2 className="text-lg font-bold text-slate-900 mb-4">Register RFID Reader</h2>
+              <form onSubmit={handleRegisterReader} className="space-y-3">
                 <div>
-                  <label className="text-xs font-medium text-slate-700">Serial Number *</label>
+                  <label className="text-xs font-medium text-slate-700">Reader Name *</label>
                   <input
                     required
+                    placeholder="e.g., Counter Reader 1"
                     className="input-field mt-1"
-                    value={readerForm.serialNumber}
-                    onChange={(e) => setReaderForm({ ...readerForm, serialNumber: e.target.value })}
+                    value={readerForm.readerName}
+                    onChange={(e) => setReaderForm({ ...readerForm, readerName: e.target.value })}
                   />
                 </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-medium text-slate-700">Serial Number *</label>
+                    <input
+                      required
+                      placeholder="e.g., SN-1042"
+                      className="input-field mt-1"
+                      value={readerForm.serialNumber}
+                      onChange={(e) => setReaderForm({ ...readerForm, serialNumber: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-slate-700">Type</label>
+                    <select
+                      className="input-field mt-1"
+                      value={readerForm.readerType}
+                      onChange={(e) => setReaderForm({ ...readerForm, readerType: e.target.value })}
+                    >
+                      <option>Handheld</option>
+                      <option>Fixed</option>
+                      <option>Desktop</option>
+                    </select>
+                  </div>
+                </div>
                 <div>
-                  <label className="text-xs font-medium text-slate-700">Type</label>
+                  <label className="text-xs font-medium text-slate-700">Connection Type</label>
                   <select
                     className="input-field mt-1"
-                    value={readerForm.readerType}
-                    onChange={(e) => setReaderForm({ ...readerForm, readerType: e.target.value })}
+                    value={readerForm.connectionType}
+                    onChange={(e) => setReaderForm({ ...readerForm, connectionType: e.target.value })}
                   >
-                    <option>Handheld</option>
-                    <option>Fixed</option>
-                    <option>Desktop</option>
+                    <option value="SDK">SDK / Device Service</option>
+                    <option value="USB">USB</option>
+                    <option value="Serial">Serial</option>
+                    <option value="TCP/IP">TCP/IP</option>
+                    <option value="LLRP">LLRP (RAIN RFID)</option>
+                    <option value="Bluetooth">Bluetooth</option>
                   </select>
                 </div>
-              </div>
-              <div>
-                <label className="text-xs font-medium text-slate-700">Connection Type</label>
-                <select
-                  className="input-field mt-1"
-                  value={readerForm.connectionType}
-                  onChange={(e) => setReaderForm({ ...readerForm, connectionType: e.target.value })}
-                >
-                  <option value="SDK">SDK / Device Service</option>
-                  <option value="USB">USB</option>
-                  <option value="Serial">Serial</option>
-                  <option value="TCP/IP">TCP/IP</option>
-                  <option value="LLRP">LLRP (RAIN RFID)</option>
-                  <option value="Bluetooth">Bluetooth</option>
-                </select>
-              </div>
-              <div className="flex justify-end gap-2 pt-3">
-                <button type="button" onClick={() => setShowReaderModal(false)} className="btn-secondary">
-                  Cancel
-                </button>
-                <button type="submit" className="btn-primary">
-                  Register Reader
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+                <div className="flex justify-end gap-2 pt-3">
+                  <button type="button" onClick={() => setShowReaderModal(false)} className="btn-secondary">
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn-primary">
+                    Register Reader
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
 
       <DetailModal
         open={Boolean(detailSession)}

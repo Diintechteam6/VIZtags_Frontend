@@ -22,6 +22,7 @@ import {
   Search,
   LogIn,
   ShoppingCart,
+  Receipt,
 } from 'lucide-react';
 
 export default function Layout({ children }) {
@@ -137,6 +138,7 @@ export default function Layout({ children }) {
       { to: '/client/scanning', label: 'RFID Scanner', icon: ScanLine },
       { to: '/client/inventory', label: 'Inventory & Verify', icon: ClipboardCheck },
       { to: '/client/checkout', label: 'Checkout', icon: ShoppingCart },
+      { to: '/client/invoices', label: 'History', icon: Receipt },
       { to: '/client/reports', label: 'Reports', icon: FileBarChart },
       { to: '/client/notifications', label: 'Notifications', icon: Bell },
     ],

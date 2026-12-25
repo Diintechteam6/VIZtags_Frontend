@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { QRCodeSVG } from 'qrcode.react';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, StatusBadge, StatCard, DetailModal, Pagination } from '../../components/Common';
-import { ArrowDownLeft, ArrowUpRight, Sliders, ClipboardCheck, Boxes, RotateCcw, AlertTriangle, Search } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Sliders, ClipboardCheck, Boxes, RotateCcw, AlertTriangle, Search, Radio, Printer } from 'lucide-react';
 
 export default function InventoryPage() {
   const [summary, setSummary] = useState(null);
@@ -11,6 +13,11 @@ export default function InventoryPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [scannedTagInfo, setScannedTagInfo] = useState(null);
+  const [scanningEpc, setScanningEpc] = useState(false);
+  const [scannerReadyMsg, setScannerReadyMsg] = useState('');
+  const [stockInPrintModal, setStockInPrintModal] = useState(null);
+  const epcInputRef = useRef(null);
 
   const [opForm, setOpForm] = useState({
     type: 'stock-in',
@@ -64,11 +71,19 @@ export default function InventoryPage() {
     setSuccessMsg('');
     try {
       if (opForm.type === 'return') {
+        const epcList = [
+          ...new Set(
+            opForm.epc
+              .split(/[\s,]+/)
+              .map((s) => s.trim().toUpperCase())
+              .filter(Boolean)
+          ),
+        ];
         await api.post('/inventory/return', {
           productId: opForm.productId,
-          quantity: Number(opForm.quantity),
+          quantity: epcList.length > 0 ? epcList.length : Number(opForm.quantity),
           condition: opForm.condition,
-          epc: opForm.epc,
+          epcs: epcList,
           reference: opForm.reference,
           remarks: opForm.remarks,
         });
@@ -83,10 +98,27 @@ export default function InventoryPage() {
         });
         setSuccessMsg(`Marked as ${opForm.statusChoice} successfully.`);
       } else {
-        const epcList = opForm.epc
-          .split(/[\s,]+/)
-          .map((s) => s.trim().toUpperCase())
-          .filter(Boolean);
+        const epcList = [
+          ...new Set(
+            opForm.epc
+              .split(/[\s,]+/)
+              .map((s) => s.trim().toUpperCase())
+              .filter(Boolean)
+          ),
+        ];
+        if (opForm.type === 'stock-out') {
+          const targetQty = Number(opForm.quantity) || 0;
+          if (targetQty <= 0) {
+            setError('Please enter a valid Quantity greater than 0.');
+            return;
+          }
+          if (epcList.length !== targetQty) {
+            setError(
+              `Please scan ${targetQty} unique RFID tag(s) to match Quantity (${epcList.length}/${targetQty} scanned).`
+            );
+            return;
+          }
+        }
         const payload =
           opForm.type === 'adjustment'
             ? { productId: opForm.productId, newQuantity: Number(opForm.newQuantity), reference: opForm.reference, remarks: opForm.remarks }
@@ -95,10 +127,17 @@ export default function InventoryPage() {
                 quantity: Number(opForm.quantity),
                 reference: opForm.reference,
                 remarks: opForm.remarks,
+                ...(opForm.type === 'stock-out' && epcList.length > 0 ? { epcs: epcList } : {}),
                 ...(opForm.type === 'stock-in' && epcList.length > 0 ? { epcs: epcList } : {}),
               };
-        await api.post(`/inventory/${opForm.type}`, payload);
+        const { data } = await api.post(`/inventory/${opForm.type}`, payload);
         setSuccessMsg(`Inventory ${opForm.type.replace('-', ' ')} recorded successfully.`);
+        if (opForm.type === 'stock-in' && data?.generatedEpcs?.length > 0) {
+          setStockInPrintModal({
+            product: data.product,
+            epcs: data.generatedEpcs,
+          });
+        }
       }
       setOpForm((prev) => ({ ...prev, epc: '', reference: '', remarks: '' }));
       loadData();
@@ -162,12 +201,7 @@ export default function InventoryPage() {
             <StatCard title="Available Stock Units" value={summary.totalUnits} subtitle={`${summary.totalProducts} active products`} icon={Boxes} color="emerald" />
             <StatCard title="Sold Units" value={summary.soldTotal || 0} color="blue" />
             <StatCard title="Returned Units" value={summary.returnedTotal || 0} color="indigo" />
-            <StatCard
-              title="Damaged / Missing"
-              value={`${summary.damagedTotal || 0} / ${summary.missingTotal || 0}`}
-              subtitle={`${summary.lowStockCount} low stock`}
-              color="rose"
-            />
+            <StatCard title="Low Stock Items" value={summary.lowStockCount} color="rose" />
           </div>
         </div>
       )}
@@ -176,51 +210,37 @@ export default function InventoryPage() {
         {/* Stock Operations */}
         <div className="card p-4 sm:p-5 space-y-4">
           <h2 className="text-base font-semibold text-slate-900">Stock Operation</h2>
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+          <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
               onClick={() => setOpForm({ ...opForm, type: 'stock-in' })}
-              className={`${opForm.type === 'stock-in' ? 'btn-primary' : 'btn-secondary'} px-2 py-2 text-[11px] justify-center whitespace-nowrap`}
+              className={`${opForm.type === 'stock-in' ? 'btn-primary' : 'btn-secondary'} px-2 py-2 text-[11px] sm:text-xs justify-center whitespace-nowrap`}
             >
               <ArrowDownLeft className="h-3.5 w-3.5 shrink-0" /> Stock In
             </button>
             <button
               type="button"
               onClick={() => setOpForm({ ...opForm, type: 'stock-out' })}
-              className={`${opForm.type === 'stock-out' ? 'btn-primary' : 'btn-secondary'} px-2 py-2 text-[11px] justify-center whitespace-nowrap`}
+              className={`${opForm.type === 'stock-out' ? 'btn-primary' : 'btn-secondary'} px-2 py-2 text-[11px] sm:text-xs justify-center whitespace-nowrap`}
             >
               <ArrowUpRight className="h-3.5 w-3.5 shrink-0" /> Stock Out
             </button>
             <button
               type="button"
               onClick={() => setOpForm({ ...opForm, type: 'return' })}
-              className={`${opForm.type === 'return' ? 'btn-primary' : 'btn-secondary'} px-2 py-2 text-[11px] justify-center whitespace-nowrap`}
+              className={`${opForm.type === 'return' ? 'btn-primary' : 'btn-secondary'} px-2 py-2 text-[11px] sm:text-xs justify-center whitespace-nowrap`}
             >
               <RotateCcw className="h-3.5 w-3.5 shrink-0" /> Return
-            </button>
-            <button
-              type="button"
-              onClick={() => setOpForm({ ...opForm, type: 'mark-status' })}
-              className={`${opForm.type === 'mark-status' ? 'btn-primary' : 'btn-secondary'} px-2 py-2 text-[11px] justify-center whitespace-nowrap`}
-            >
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> Damaged
-            </button>
-            <button
-              type="button"
-              onClick={() => setOpForm({ ...opForm, type: 'adjustment' })}
-              className={`${opForm.type === 'adjustment' ? 'btn-primary' : 'btn-secondary'} col-span-2 sm:col-span-1 px-2 py-2 text-[11px] justify-center whitespace-nowrap`}
-            >
-              <Sliders className="h-3.5 w-3.5 shrink-0" /> Adjust
             </button>
           </div>
 
           <form onSubmit={handleStockOperation} className="space-y-3">
             <div>
               <label className="text-xs font-medium text-slate-700">
-                Product {opForm.epc.trim() && (opForm.type === 'return' || opForm.type === 'mark-status') ? '(Optional if EPC scanned)' : '*'}
+                Product {opForm.epc.trim() && (opForm.type === 'return' || opForm.type === 'stock-out') ? '(Optional if EPC scanned)' : '*'}
               </label>
               <select
-                required={!opForm.epc.trim() || (opForm.type !== 'return' && opForm.type !== 'mark-status')}
+                required={!opForm.epc.trim() || (opForm.type !== 'return' && opForm.type !== 'stock-out')}
                 className="input-field mt-1"
                 value={opForm.productId}
                 onChange={(e) => setOpForm({ ...opForm, productId: e.target.value })}
@@ -233,17 +253,105 @@ export default function InventoryPage() {
                 ))}
               </select>
             </div>
-            {(opForm.type === 'stock-in' || opForm.type === 'return' || opForm.type === 'mark-status') && (
+            {(opForm.type === 'stock-out' || opForm.type === 'return') && (
               <div>
                 <label className="text-xs font-medium text-slate-700">
-                  RFID Tag EPC {opForm.type === 'stock-in' ? '(Optional — prevents duplicate stock-in)' : '(Scan tag to auto-identify)'}
+                  RFID Tag EPC (Scan tag to auto-identify)
                 </label>
-                <input
-                  placeholder="Scan or paste EPC..."
-                  className="input-field mt-1 font-mono uppercase"
-                  value={opForm.epc}
-                  onChange={(e) => setOpForm({ ...opForm, epc: e.target.value })}
-                />
+                <div className="flex gap-2 mt-1">
+                  <input
+                    ref={epcInputRef}
+                    placeholder="Scan or paste EPC(s) (comma/space separated)..."
+                    className="input-field font-mono uppercase flex-1"
+                    value={opForm.epc}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const count = new Set(
+                        val
+                          .split(/[\s,]+/)
+                          .map((s) => s.trim().toUpperCase())
+                          .filter(Boolean)
+                      ).size;
+                      setOpForm((prev) => ({
+                        ...prev,
+                        epc: val,
+                        ...(prev.type === 'return' && count > 0 ? { quantity: count } : {}),
+                      }));
+                      setScannedTagInfo(null);
+                      setScannerReadyMsg('');
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={scanningEpc}
+                    onClick={async () => {
+                      const epcList = [
+                        ...new Set(
+                          opForm.epc
+                            .split(/[\s,]+/)
+                            .map((s) => s.trim().toUpperCase())
+                            .filter(Boolean)
+                        ),
+                      ];
+                      if (epcList.length === 0) {
+                        setError('');
+                        setScannedTagInfo(null);
+                        setScannerReadyMsg('Scanner ready — point your RFID reader at the tag(s) to auto-fill EPC.');
+                        epcInputRef.current?.focus();
+                        return;
+                      }
+                      setScanningEpc(true);
+                      setError('');
+                      setScannerReadyMsg('');
+                      setScannedTagInfo(null);
+                      try {
+                        const { data } = await api.get('/rfid-tags/lookup', { params: { epc: epcList[0] } });
+                        const tag = data.tag;
+                        setScannedTagInfo({ ...tag, scannedCount: epcList.length });
+                        setOpForm((prev) => ({
+                          ...prev,
+                          ...(tag?.productId?._id ? { productId: tag.productId._id } : {}),
+                          ...(prev.type === 'return' ? { quantity: epcList.length } : {}),
+                        }));
+                      } catch (err) {
+                        setError(err.response?.data?.message || 'RFID tag not found');
+                      } finally {
+                        setScanningEpc(false);
+                      }
+                    }}
+                    className="btn-primary px-3 py-2 text-xs shrink-0"
+                  >
+                    <Radio className="h-3.5 w-3.5" /> {scanningEpc ? 'Scanning...' : 'Scan'}
+                  </button>
+                </div>
+                {opForm.type === 'stock-out' && (
+                  <p className="mt-1 text-[11px] font-semibold text-slate-600">
+                    Scanned:{' '}
+                    <span className="text-[#5A010E]">
+                      {
+                        new Set(
+                          opForm.epc
+                            .split(/[\s,]+/)
+                            .map((s) => s.trim().toUpperCase())
+                            .filter(Boolean)
+                        ).size
+                      }{' '}
+                      / {Number(opForm.quantity) || 0} tag(s)
+                    </span>
+                  </p>
+                )}
+                {scannerReadyMsg && (
+                  <p className="mt-1.5 text-[11px] font-medium text-[#5A010E]">{scannerReadyMsg}</p>
+                )}
+                {scannedTagInfo && (
+                  <div className="mt-1.5 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-[11px] text-emerald-800 flex items-center justify-between gap-2">
+                    <span className="truncate">
+                      <strong>{scannedTagInfo.productId?.productName || 'Unassigned Tag'}</strong>
+                      {scannedTagInfo.productId?.SKU ? ` (${scannedTagInfo.productId.SKU})` : ''}
+                    </span>
+                    <span className="font-semibold uppercase shrink-0">Status: {scannedTagInfo.status}</span>
+                  </div>
+                )}
               </div>
             )}
             {opForm.type === 'return' && (
@@ -299,22 +407,14 @@ export default function InventoryPage() {
                 </div>
               )}
               <div>
-                <label className="text-xs font-medium text-slate-700">Reference</label>
+                <label className="text-xs font-medium text-slate-700">Remarks</label>
                 <input
-                  placeholder="PO-102 / INV-09"
+                  placeholder="Optional note or reason..."
                   className="input-field mt-1"
-                  value={opForm.reference}
-                  onChange={(e) => setOpForm({ ...opForm, reference: e.target.value })}
+                  value={opForm.remarks}
+                  onChange={(e) => setOpForm({ ...opForm, remarks: e.target.value })}
                 />
               </div>
-            </div>
-            <div>
-              <label className="text-xs font-medium text-slate-700">Remarks</label>
-              <input
-                className="input-field mt-1"
-                value={opForm.remarks}
-                onChange={(e) => setOpForm({ ...opForm, remarks: e.target.value })}
-              />
             </div>
             <button type="submit" className="btn-primary w-full">
               Submit {opForm.type.replace('-', ' ')}
@@ -335,11 +435,18 @@ export default function InventoryPage() {
               onChange={(e) => setSelectedSessionId(e.target.value)}
             >
               <option value="">Select scan session...</option>
-              {sessions.map((s) => (
-                <option key={s._id} value={s._id}>
-                  {new Date(s.startedAt).toLocaleString()} — {s.uniqueTagsCount} tags ({s.status})
-                </option>
-              ))}
+              {sessions.map((s) => {
+                const names = s.productNames || [];
+                const prodLabel =
+                  names.length > 0
+                    ? ` • ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''}`
+                    : '';
+                return (
+                  <option key={s._id} value={s._id}>
+                    {new Date(s.startedAt).toLocaleString()} — {s.uniqueTagsCount} tag(s){prodLabel} ({s.status})
+                  </option>
+                );
+              })}
             </select>
             <button onClick={() => handleVerify(false)} disabled={!selectedSessionId} className="btn-primary w-full sm:w-auto justify-center shrink-0">
               <ClipboardCheck className="h-4 w-4" /> Verify
@@ -392,44 +499,6 @@ export default function InventoryPage() {
                 </button>
               )}
             </div>
-          )}
-        </div>
-      </div>
-
-      {/* Rack / Box Wise Stock */}
-      <div className="card p-4 sm:p-5 space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold text-slate-900">Rack / Box Wise Stock</h2>
-          <span className="text-[11px] font-medium text-slate-500">{products.length} items</span>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-64 overflow-y-auto">
-          {Object.entries(
-            products.reduce((acc, p) => {
-              const rack = p.rackLocation?.trim() || 'Unassigned Rack';
-              if (!acc[rack]) acc[rack] = { units: 0, value: 0, items: 0 };
-              acc[rack].items += 1;
-              acc[rack].units += p.totalQuantity || 0;
-              acc[rack].value += (p.totalQuantity || 0) * (p.sellingPrice || 0);
-              return acc;
-            }, {})
-          ).map(([rack, info]) => (
-            <div
-              key={rack}
-              className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs"
-            >
-              <div>
-                <p className="font-semibold text-slate-900">{rack}</p>
-                <p className="text-[11px] text-slate-500">{info.items} products • {info.units} units</p>
-              </div>
-              <span className="font-bold text-[#5A010E]">
-                ₹{Number(info.value).toLocaleString('en-IN')}
-              </span>
-            </div>
-          ))}
-          {products.length === 0 && (
-            <p className="text-xs text-slate-500 py-4 text-center sm:col-span-2 lg:col-span-3">
-              No products in inventory yet.
-            </p>
           )}
         </div>
       </div>
@@ -560,6 +629,84 @@ export default function InventoryPage() {
         pageSize={pageSize}
         onPageChange={setPage}
       />
+
+      {stockInPrintModal &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6"
+            onClick={() => setStockInPrintModal(null)}
+          >
+            <div
+              className={`bg-white rounded-2xl w-full p-5 sm:p-6 shadow-2xl space-y-4 ${
+                stockInPrintModal.epcs.length > 1 ? 'max-w-3xl' : 'max-w-md'
+              }`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                <h2 className="text-lg font-bold text-slate-900">
+                  New Stock Tags ({stockInPrintModal.epcs.length}{' '}
+                  {stockInPrintModal.epcs.length === 1 ? 'Label' : 'Labels'})
+                </h2>
+                <span className="rounded-full bg-[#F2E6D4] px-2.5 py-0.5 text-xs font-mono font-semibold text-[#5A010E]">
+                  {stockInPrintModal.product?.SKU}
+                </span>
+              </div>
+
+              <div
+                className={`max-h-[65vh] overflow-y-auto pr-1 grid gap-2.5 ${
+                  stockInPrintModal.epcs.length >= 3
+                    ? 'grid-cols-2 sm:grid-cols-3'
+                    : stockInPrintModal.epcs.length === 2
+                    ? 'grid-cols-1 sm:grid-cols-2'
+                    : 'grid-cols-1'
+                }`}
+              >
+                {stockInPrintModal.epcs.map((epc, idx) => (
+                  <div
+                    key={epc}
+                    className="rounded-xl border border-dashed border-[#5A010E]/25 bg-[#FAF6F0]/60 p-2.5 text-center space-y-1.5"
+                  >
+                    {stockInPrintModal.epcs.length > 1 && (
+                      <span className="inline-block rounded-full bg-[#5A010E] px-2 py-0.5 text-[9px] font-bold text-[#F2E6D4]">
+                        Tag {idx + 1} of {stockInPrintModal.epcs.length}
+                      </span>
+                    )}
+                    <div className="flex justify-center bg-white p-1.5 rounded-lg border border-slate-100 w-fit mx-auto">
+                      <QRCodeSVG
+                        value={JSON.stringify({
+                          name: stockInPrintModal.product?.productName,
+                          sku: stockInPrintModal.product?.SKU,
+                          epc,
+                        })}
+                        size={stockInPrintModal.epcs.length > 1 ? 68 : 96}
+                      />
+                    </div>
+                    <p className="font-bold text-xs text-slate-900 truncate">
+                      {stockInPrintModal.product?.productName}
+                    </p>
+                    <p className="text-[10px] font-mono text-slate-500">
+                      SKU: {stockInPrintModal.product?.SKU}
+                    </p>
+                    <p className="font-mono text-[9px] bg-white rounded border border-slate-200 px-1.5 py-0.5 text-slate-700 break-all leading-tight">
+                      {epc}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onClick={() => setStockInPrintModal(null)} className="btn-secondary">
+                  Close
+                </button>
+                <button type="button" onClick={() => window.print()} className="btn-primary">
+                  <Printer className="h-4 w-4" /> Print{' '}
+                  {stockInPrintModal.epcs.length > 1 ? `All (${stockInPrintModal.epcs.length})` : 'Label'}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
 
       <DetailModal
         open={Boolean(detailTx)}

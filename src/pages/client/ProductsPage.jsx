@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal, Pagination } from '../../components/Common';
+import { confirmAction } from '../../utils/confirmDialog';
 import { Plus, Search, FolderPlus, Edit2, QrCode, Printer, SlidersHorizontal, Trash2 } from 'lucide-react';
 
 export default function ProductsPage() {
@@ -40,6 +41,7 @@ export default function ProductsPage() {
   });
 
   const [catForm, setCatForm] = useState({ categoryName: '', description: '', parentCategoryId: '' });
+  const [catModalMode, setCatModalMode] = useState('category');
 
   const loadData = async () => {
     setLoading(true);
@@ -150,7 +152,12 @@ export default function ProductsPage() {
   };
 
   const handleDeleteProduct = async (prod) => {
-    if (!window.confirm(`Delete "${prod.productName}" (${prod.SKU})?`)) return;
+    const ok = await confirmAction({
+      title: 'Delete Product?',
+      text: `Delete "${prod.productName}" (${prod.SKU})?`,
+      confirmText: 'Yes, Delete',
+    });
+    if (!ok) return;
     setError('');
     try {
       await api.delete(`/products/${prod._id}`);
@@ -433,7 +440,7 @@ export default function ProductsPage() {
       </div>
 
       {/* Desktop Table View */}
-      <div className="hidden md:block card overflow-x-auto">
+      <div className="hidden md:block card overflow-visible">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
             <tr>
@@ -448,7 +455,7 @@ export default function ProductsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {paginatedProducts.map((p) => (
+            {paginatedProducts.map((p, idx) => (
               <tr
                 key={p._id}
                 onClick={() => setDetailProduct(p)}
@@ -512,7 +519,11 @@ export default function ProductsPage() {
                         className="fixed inset-0 z-10"
                         onClick={() => setOpenActionId(null)}
                       />
-                      <div className="absolute right-4 top-11 z-20 w-36 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg text-left">
+                      <div
+                        className={`absolute right-4 z-20 w-36 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg text-left ${
+                          idx >= paginatedProducts.length - 2 && paginatedProducts.length > 2 ? 'bottom-11' : 'top-11'
+                        }`}
+                      >
                         <button
                           type="button"
                           onClick={() => {
@@ -700,9 +711,15 @@ export default function ProductsPage() {
                     <input
                       type="number"
                       min="0"
+                      placeholder="0"
                       className="input-field mt-1"
                       value={prodForm.totalQuantity}
-                      onChange={(e) => setProdForm({ ...prodForm, totalQuantity: Number(e.target.value) })}
+                      onChange={(e) =>
+                        setProdForm({
+                          ...prodForm,
+                          totalQuantity: e.target.value === '' ? '' : Number(e.target.value),
+                        })
+                      }
                     />
                   </div>
                 )}
@@ -711,9 +728,15 @@ export default function ProductsPage() {
                   <input
                     type="number"
                     min="0"
+                    placeholder="10"
                     className="input-field mt-1"
                     value={prodForm.lowStockThreshold}
-                    onChange={(e) => setProdForm({ ...prodForm, lowStockThreshold: Number(e.target.value) })}
+                    onChange={(e) =>
+                      setProdForm({
+                        ...prodForm,
+                        lowStockThreshold: e.target.value === '' ? '' : Number(e.target.value),
+                      })
+                    }
                   />
                 </div>
               </div>
@@ -740,56 +763,92 @@ export default function ProductsPage() {
         document.body
       )}
 
-      {/* Category Modal */}
+      {/* Category / Sub-Category Modal */}
       {showCatModal &&
         createPortal(
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6">
-            <div className="bg-white rounded-2xl max-w-sm w-full p-5 sm:p-6 shadow-2xl">
-            <h2 className="text-lg font-bold text-slate-900 mb-4">Create Category</h2>
-            <form onSubmit={handleCreateCategory} className="space-y-3">
-              <div>
-                <label className="text-xs font-medium text-slate-700">Category Name *</label>
-                <input
-                  required
-                  className="input-field mt-1"
-                  value={catForm.categoryName}
-                  onChange={(e) => setCatForm({ ...catForm, categoryName: e.target.value })}
-                />
-              </div>
-              <div>
-                <label className="text-xs font-medium text-slate-700">Parent Category (for Sub-Category)</label>
-                <select
-                  className="input-field mt-1"
-                  value={catForm.parentCategoryId}
-                  onChange={(e) => setCatForm({ ...catForm, parentCategoryId: e.target.value })}
+            <div className="bg-white rounded-2xl max-w-sm w-full p-5 sm:p-6 shadow-2xl space-y-4">
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCatModalMode('category');
+                    setCatForm((prev) => ({ ...prev, parentCategoryId: '' }));
+                  }}
+                  className={`rounded-lg py-2 text-xs font-semibold transition-all ${
+                    catModalMode === 'category'
+                      ? 'bg-[#5A010E] text-[#F2E6D4] shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
                 >
-                  <option value="">-- Main Category (No Parent) --</option>
-                  {mainCategories.map((c) => (
-                    <option key={c._id} value={c._id}>
-                      {c.categoryName}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs font-medium text-slate-700">Description</label>
-                <input
-                  className="input-field mt-1"
-                  value={catForm.description}
-                  onChange={(e) => setCatForm({ ...catForm, description: e.target.value })}
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setShowCatModal(false)} className="btn-secondary">
-                  Cancel
+                  Category
                 </button>
-                <button type="submit" className="btn-primary">
-                  Create
+                <button
+                  type="button"
+                  onClick={() => setCatModalMode('subcategory')}
+                  className={`rounded-lg py-2 text-xs font-semibold transition-all ${
+                    catModalMode === 'subcategory'
+                      ? 'bg-[#5A010E] text-[#F2E6D4] shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Sub-Category
                 </button>
               </div>
-            </form>
-          </div>
-        </div>,
+
+              <h2 className="text-lg font-bold text-slate-900">
+                {catModalMode === 'category' ? 'Create Category' : 'Create Sub-Category'}
+              </h2>
+
+              <form onSubmit={handleCreateCategory} className="space-y-3">
+                {catModalMode === 'subcategory' && (
+                  <div>
+                    <label className="text-xs font-medium text-slate-700">Parent Category *</label>
+                    <select
+                      required
+                      className="input-field mt-1"
+                      value={catForm.parentCategoryId}
+                      onChange={(e) => setCatForm({ ...catForm, parentCategoryId: e.target.value })}
+                    >
+                      <option value="">-- Select Main Category --</option>
+                      {mainCategories.map((c) => (
+                        <option key={c._id} value={c._id}>
+                          {c.categoryName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div>
+                  <label className="text-xs font-medium text-slate-700">
+                    {catModalMode === 'category' ? 'Category Name *' : 'Sub-Category Name *'}
+                  </label>
+                  <input
+                    required
+                    className="input-field mt-1"
+                    value={catForm.categoryName}
+                    onChange={(e) => setCatForm({ ...catForm, categoryName: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-700">Description</label>
+                  <input
+                    className="input-field mt-1"
+                    value={catForm.description}
+                    onChange={(e) => setCatForm({ ...catForm, description: e.target.value })}
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button type="button" onClick={() => setShowCatModal(false)} className="btn-secondary">
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn-primary">
+                    {catModalMode === 'category' ? 'Create Category' : 'Create Sub-Category'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
         document.body
       )}
 

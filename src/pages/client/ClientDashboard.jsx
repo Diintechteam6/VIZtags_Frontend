@@ -39,11 +39,6 @@ export default function ClientDashboard() {
             <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight sm:whitespace-nowrap">
               Business Inventory Dashboard
             </h1>
-            {user?.clientId?.businessName && (
-              <p className="text-xs sm:text-sm font-semibold text-[#5A010E] truncate">
-                {user.clientId.businessName}
-              </p>
-            )}
           </div>
         </div>
         <div className="flex gap-2">
@@ -83,7 +78,7 @@ export default function ClientDashboard() {
                   <p className="text-xs text-slate-500">SKU: {p.SKU}</p>
                 </div>
                 <span className="inline-flex items-center rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
-                  {p.totalQuantity} left (min {p.lowStockThreshold})
+                  {p.totalQuantity} left
                 </span>
               </div>
             ))}

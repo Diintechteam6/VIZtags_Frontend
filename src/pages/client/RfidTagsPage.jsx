@@ -1,19 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal, Pagination } from '../../components/Common';
-import { Sparkles, Link2, RefreshCw, History, Search, Trash2, AlertTriangle } from 'lucide-react';
+import { confirmAction } from '../../utils/confirmDialog';
+import { RefreshCw, History, Search, Trash2, AlertTriangle, MoreVertical } from 'lucide-react';
 
 export default function RfidTagsPage() {
   const [tags, setTags] = useState([]);
-  const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [assignForm, setAssignForm] = useState({ productId: '', EPC: '', tagType: 'Passive UHF' });
-  const [genCount, setGenCount] = useState(5);
   const [replaceModal, setReplaceModal] = useState(null);
   const [replaceForm, setReplaceForm] = useState({ newEPC: '', reason: '' });
   const [historyModal, setHistoryModal] = useState(null);
   const [detailTag, setDetailTag] = useState(null);
+  const [openActionId, setOpenActionId] = useState(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [page, setPage] = useState(1);
@@ -22,9 +21,8 @@ export default function RfidTagsPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [tRes, pRes] = await Promise.all([api.get('/rfid-tags'), api.get('/products')]);
+      const tRes = await api.get('/rfid-tags');
       setTags(tRes.data.tags);
-      setProducts(pRes.data.products);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load RFID tags');
     } finally {
@@ -36,26 +34,15 @@ export default function RfidTagsPage() {
     loadData();
   }, []);
 
-  const handleGenerate = async () => {
-    setError('');
-    try {
-      await api.post('/rfid-tags/generate', { count: genCount, tagType: assignForm.tagType });
-      loadData();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to generate tags');
-    }
+  const generateEpcHex = () => {
+    const bytes = new Uint8Array(10);
+    window.crypto.getRandomValues(bytes);
+    return 'E280' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
   };
 
-  const handleAssign = async (e) => {
-    e.preventDefault();
-    setError('');
-    try {
-      await api.post('/rfid-tags/assign', assignForm);
-      setAssignForm({ ...assignForm, EPC: '' });
-      loadData();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Failed to assign tag');
-    }
+  const openReplaceModal = (tag) => {
+    setReplaceModal(tag);
+    setReplaceForm({ newEPC: generateEpcHex(), reason: '' });
   };
 
   const handleReplace = async (e) => {
@@ -91,7 +78,12 @@ export default function RfidTagsPage() {
   };
 
   const handleDeleteTag = async (tag) => {
-    if (!window.confirm(`Delete RFID tag ${tag.EPC}?`)) return;
+    const ok = await confirmAction({
+      title: 'Delete RFID Tag?',
+      text: `Delete RFID tag ${tag.EPC}?`,
+      confirmText: 'Yes, Delete',
+    });
+    if (!ok) return;
     setError('');
     try {
       await api.delete(`/rfid-tags/${tag._id}`);
@@ -125,80 +117,6 @@ export default function RfidTagsPage() {
       </div>
 
       <ErrorAlert message={error} onClose={() => setError('')} />
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-        {/* Generate EPCs */}
-        <div className="card p-4 sm:p-5 space-y-3">
-          <h2 className="text-base font-semibold text-slate-900">Generate Unique EPC Identifiers</h2>
-          <p className="text-xs text-slate-500">Create GS1-compatible 96-bit UHF Gen2 hex EPCs ready for assignment or encoding</p>
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-end gap-3 pt-1">
-            <div>
-              <label className="text-xs font-medium text-slate-700 block">Quantity</label>
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={genCount}
-                onChange={(e) => setGenCount(Number(e.target.value))}
-                className="input-field mt-1 w-full sm:w-24"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-slate-700 block">Tag Type</label>
-              <select
-                value={assignForm.tagType}
-                onChange={(e) => setAssignForm({ ...assignForm, tagType: e.target.value })}
-                className="input-field mt-1 w-full"
-              >
-                <option>Passive UHF</option>
-                <option>HF</option>
-                <option>LF</option>
-                <option>Active</option>
-                <option>Semi-passive</option>
-              </select>
-            </div>
-            <button onClick={handleGenerate} className="btn-primary col-span-2 w-full sm:w-auto justify-center">
-              <Sparkles className="h-4 w-4" /> Generate Tags
-            </button>
-          </div>
-        </div>
-
-        {/* Assign Tag */}
-        <div className="card p-4 sm:p-5 space-y-3">
-          <h2 className="text-base font-semibold text-slate-900">Assign RFID Tag to Product</h2>
-          <form onSubmit={handleAssign} className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-            <div>
-              <label className="text-xs font-medium text-slate-700 block">Product *</label>
-              <select
-                required
-                className="input-field mt-1 w-full"
-                value={assignForm.productId}
-                onChange={(e) => setAssignForm({ ...assignForm, productId: e.target.value })}
-              >
-                <option value="">Select product...</option>
-                {products.map((p) => (
-                  <option key={p._id} value={p._id}>
-                    {p.productName} ({p.SKU})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="text-xs font-medium text-slate-700 block">EPC Hex *</label>
-              <input
-                required
-                placeholder="E280..."
-                className="input-field mt-1 w-full font-mono uppercase"
-                value={assignForm.EPC}
-                onChange={(e) => setAssignForm({ ...assignForm, EPC: e.target.value })}
-              />
-            </div>
-            <button type="submit" className="btn-primary w-full sm:w-auto justify-center">
-              <Link2 className="h-4 w-4" /> Assign Tag
-            </button>
-          </form>
-        </div>
-      </div>
 
       {/* Search & Status Filter */}
       <div className="card p-3 sm:p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
@@ -270,36 +188,73 @@ export default function RfidTagsPage() {
               </div>
             </div>
 
-            <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-              {t.status === 'active' && (
+            <div className="pt-2 border-t border-slate-100 flex justify-end relative" onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => setOpenActionId((prev) => (prev === t._id ? null : t._id))}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
+                title="Actions"
+              >
+                <MoreVertical className="h-4 w-4" />
+              </button>
+              {openActionId === t._id && (
                 <>
-                  <button
-                    onClick={() => setReplaceModal(t)}
-                    className="btn-secondary py-1 px-2 text-xs"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" /> Replace
-                  </button>
-                  <button
-                    onClick={() => handleMarkStatus(t, 'damaged')}
-                    className="btn-secondary py-1 px-2 text-xs text-amber-700"
-                  >
-                    <AlertTriangle className="h-3.5 w-3.5" /> Damaged
-                  </button>
+                  <div className="fixed inset-0 z-10" onClick={() => setOpenActionId(null)} />
+                  <div className="absolute right-0 bottom-10 z-20 w-40 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg text-left">
+                    {t.status === 'active' && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenActionId(null);
+                            openReplaceModal(t);
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" /> Replace
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenActionId(null);
+                            handleMarkStatus(t, 'damaged');
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-amber-700 hover:bg-amber-50"
+                        >
+                          <AlertTriangle className="h-3.5 w-3.5" /> Mark Damaged
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenActionId(null);
+                        viewHistory(t._id);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <History className="h-3.5 w-3.5" /> History
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenActionId(null);
+                        handleDeleteTag(t);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </button>
+                  </div>
                 </>
               )}
-              <button onClick={() => viewHistory(t._id)} className="btn-secondary py-1 px-2 text-xs">
-                <History className="h-3.5 w-3.5" /> History
-              </button>
-              <button onClick={() => handleDeleteTag(t)} className="btn-secondary py-1 px-2 text-xs text-rose-600">
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
             </div>
           </div>
         ))}
       </div>
 
       {/* Desktop Tags Table */}
-      <div className="hidden md:block card overflow-x-auto">
+      <div className="hidden md:block card overflow-visible">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
             <tr>
@@ -312,7 +267,7 @@ export default function RfidTagsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {paginatedTags.map((t) => (
+            {paginatedTags.map((t, idx) => (
               <tr
                 key={t._id}
                 onClick={() => setDetailTag(t)}
@@ -336,34 +291,70 @@ export default function RfidTagsPage() {
                 <td className="px-4 py-3 text-xs text-slate-500">
                   {t.assignedAt ? new Date(t.assignedAt).toLocaleString() : '—'}
                 </td>
-                <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5" onClick={(e) => e.stopPropagation()}>
-                  {t.status === 'active' && (
+                <td className="px-4 py-3 text-right relative" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    onClick={() => setOpenActionId((prev) => (prev === t._id ? null : t._id))}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
+                    title="Actions"
+                  >
+                    <MoreVertical className="h-4 w-4" />
+                  </button>
+                  {openActionId === t._id && (
                     <>
-                      <button
-                        onClick={() => setReplaceModal(t)}
-                        className="btn-secondary py-1 px-2.5 text-xs"
+                      <div className="fixed inset-0 z-10" onClick={() => setOpenActionId(null)} />
+                      <div
+                        className={`absolute right-4 z-20 w-40 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg text-left ${
+                          idx >= paginatedTags.length - 2 && paginatedTags.length > 2 ? 'bottom-11' : 'top-11'
+                        }`}
                       >
-                        <RefreshCw className="h-3.5 w-3.5" /> Replace
-                      </button>
-                      <button
-                        onClick={() => handleMarkStatus(t, 'damaged')}
-                        className="btn-secondary py-1 px-2 text-xs text-amber-700"
-                        title="Mark Damaged"
-                      >
-                        <AlertTriangle className="h-3.5 w-3.5" />
-                      </button>
+                        {t.status === 'active' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenActionId(null);
+                                openReplaceModal(t);
+                              }}
+                              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                            >
+                              <RefreshCw className="h-3.5 w-3.5" /> Replace
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenActionId(null);
+                                handleMarkStatus(t, 'damaged');
+                              }}
+                              className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-amber-700 hover:bg-amber-50"
+                            >
+                              <AlertTriangle className="h-3.5 w-3.5" /> Mark Damaged
+                            </button>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenActionId(null);
+                            viewHistory(t._id);
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          <History className="h-3.5 w-3.5" /> History
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenActionId(null);
+                            handleDeleteTag(t);
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Delete
+                        </button>
+                      </div>
                     </>
                   )}
-                  <button onClick={() => viewHistory(t._id)} className="btn-secondary py-1 px-2.5 text-xs">
-                    <History className="h-3.5 w-3.5" /> History
-                  </button>
-                  <button
-                    onClick={() => handleDeleteTag(t)}
-                    className="btn-secondary py-1 px-2 text-xs text-rose-600"
-                    title="Delete Tag"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
                 </td>
               </tr>
             ))}
@@ -387,11 +378,11 @@ export default function RfidTagsPage() {
             <p className="text-xs text-slate-500 mb-4 font-mono">Old EPC: {replaceModal.EPC}</p>
             <form onSubmit={handleReplace} className="space-y-3">
               <div>
-                <label className="text-xs font-medium text-slate-700">New EPC (leave blank to auto-generate)</label>
+                <label className="text-xs font-medium text-slate-700">New EPC (Auto-Generated)</label>
                 <input
-                  className="input-field mt-1 font-mono uppercase"
+                  readOnly
+                  className="input-field mt-1 font-mono uppercase bg-slate-100 text-slate-600 cursor-not-allowed"
                   value={replaceForm.newEPC}
-                  onChange={(e) => setReplaceForm({ ...replaceForm, newEPC: e.target.value })}
                 />
               </div>
               <div>

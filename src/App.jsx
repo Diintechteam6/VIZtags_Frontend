@@ -27,6 +27,7 @@ import ScanningPage from './pages/client/ScanningPage';
 import InventoryPage from './pages/client/InventoryPage';
 import ReportsPage from './pages/client/ReportsPage';
 import CheckoutPage from './pages/client/CheckoutPage';
+import InvoicesPage from './pages/client/InvoicesPage';
 import NotificationsPage from './pages/client/NotificationsPage';
 import BusinessSettingsPage from './pages/client/BusinessSettingsPage';
 
@@ -74,6 +75,7 @@ export default function App() {
           <Route path="/client/scanning" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ScanningPage /></ProtectedRoute>} />
           <Route path="/client/inventory" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><InventoryPage /></ProtectedRoute>} />
           <Route path="/client/checkout" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><CheckoutPage /></ProtectedRoute>} />
+          <Route path="/client/invoices" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><InvoicesPage /></ProtectedRoute>} />
           <Route path="/client/reports" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ReportsPage /></ProtectedRoute>} />
           <Route path="/client/notifications" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><NotificationsPage /></ProtectedRoute>} />
           <Route path="/client/settings" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><BusinessSettingsPage /></ProtectedRoute>} />
