@@ -80,8 +80,8 @@ export default function LoginPage({ expectedRole = null }) {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 p-4">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-8">
         <div className="flex items-center gap-3 mb-6">
-          <div className="h-11 w-11 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-md">
-            <Radio className="h-6 w-6" />
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl overflow-hidden bg-[#FDF6E9] p-0.5 shadow-md shrink-0">
+            <img src="/viztags-logo.jpg" alt="VizTags" className="h-full w-full object-contain rounded-lg" />
           </div>
           <div>
             <h1 className="text-xl font-bold text-slate-900">{meta.title}</h1>

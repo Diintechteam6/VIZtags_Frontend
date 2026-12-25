@@ -68,9 +68,9 @@ export default function ClientDashboard() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="card p-5">
-          <h2 className="text-base font-semibold text-slate-900 mb-4">Low Stock Products</h2>
-          <div className="divide-y divide-slate-100">
+        <div className="card p-5 flex flex-col lg:h-[400px]">
+          <h2 className="text-base font-semibold text-slate-900 mb-4 shrink-0">Low Stock Products</h2>
+          <div className="divide-y divide-slate-100 flex-1 overflow-y-auto pr-1">
             {lowStockProducts.map((p) => (
               <div key={p._id} className="py-3 flex items-center justify-between">
                 <div>
@@ -88,9 +88,9 @@ export default function ClientDashboard() {
           </div>
         </div>
 
-        <div className="card p-5">
-          <h2 className="text-base font-semibold text-slate-900 mb-4">Recent Stock Movements</h2>
-          <div className="divide-y divide-slate-100">
+        <div className="card p-5 flex flex-col lg:h-[400px]">
+          <h2 className="text-base font-semibold text-slate-900 mb-4 shrink-0">Recent Stock Movements</h2>
+          <div className="divide-y divide-slate-100 flex-1 overflow-y-auto pr-1">
             {recentTransactions.map((tx) => (
               <div key={tx._id} className="py-2.5 flex items-center justify-between text-sm">
                 <div>

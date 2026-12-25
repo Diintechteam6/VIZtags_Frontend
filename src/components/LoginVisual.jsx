@@ -1,6 +1,5 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Radio } from 'lucide-react';
 import loginSideImg from '../assets/login-side.jpg';
 
 export default function LoginVisual({ badge, title, subtitle }) {
@@ -19,8 +18,8 @@ export default function LoginVisual({ badge, title, subtitle }) {
       {/* Top Overlay Header */}
       <div className="relative z-10 flex items-center justify-between">
         <Link to="/" className="inline-flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#5A010E] text-[#F5C542] shadow-sm">
-            <Radio className="h-5 w-5" />
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl overflow-hidden bg-[#FDF6E9] p-0.5 shadow-sm shrink-0">
+            <img src="/viztags-logo.jpg" alt="VizTags" className="h-full w-full object-contain rounded-lg" />
           </div>
           <span className="text-lg font-bold text-[#5A010E]">VizTags</span>
         </Link>
