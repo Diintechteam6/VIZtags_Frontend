@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
-import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal } from '../../components/Common';
-import { Sparkles, Link2, RefreshCw, History } from 'lucide-react';
+import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal, Pagination } from '../../components/Common';
+import { Sparkles, Link2, RefreshCw, History, Search, Trash2, AlertTriangle } from 'lucide-react';
 
 export default function RfidTagsPage() {
   const [tags, setTags] = useState([]);
@@ -14,6 +14,10 @@ export default function RfidTagsPage() {
   const [replaceForm, setReplaceForm] = useState({ newEPC: '', reason: '' });
   const [historyModal, setHistoryModal] = useState(null);
   const [detailTag, setDetailTag] = useState(null);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const pageSize = 12;
 
   const loadData = async () => {
     setLoading(true);
@@ -75,6 +79,42 @@ export default function RfidTagsPage() {
       setError(err.response?.data?.message || 'Failed to fetch tag history');
     }
   };
+
+  const handleMarkStatus = async (tag, status) => {
+    setError('');
+    try {
+      await api.patch(`/rfid-tags/${tag._id}/status`, { status });
+      loadData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to update tag status');
+    }
+  };
+
+  const handleDeleteTag = async (tag) => {
+    if (!window.confirm(`Delete RFID tag ${tag.EPC}?`)) return;
+    setError('');
+    try {
+      await api.delete(`/rfid-tags/${tag._id}`);
+      loadData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to delete tag');
+    }
+  };
+
+  const filteredTags = tags.filter((t) => {
+    const q = search.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      (t.EPC || '').toLowerCase().includes(q) ||
+      (t.productId?.productName || '').toLowerCase().includes(q) ||
+      (t.productId?.SKU || '').toLowerCase().includes(q);
+    const matchesStatus = statusFilter === 'all' || t.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filteredTags.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedTags = filteredTags.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   if (loading) return <LoadingSpinner />;
 
@@ -160,9 +200,42 @@ export default function RfidTagsPage() {
         </div>
       </div>
 
+      {/* Search & Status Filter */}
+      <div className="card p-3 sm:p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+        <div className="relative flex-1">
+          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Search by EPC, product name, or SKU..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            className="input-field pl-9"
+          />
+        </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(1);
+          }}
+          className="input-field sm:w-44"
+        >
+          <option value="all">All Statuses ({tags.length})</option>
+          <option value="available">Available</option>
+          <option value="active">Active</option>
+          <option value="retired">Sold / Retired</option>
+          <option value="damaged">Damaged</option>
+          <option value="missing">Missing</option>
+          <option value="replaced">Replaced</option>
+        </select>
+      </div>
+
       {/* Mobile Tags Card View (Zero Horizontal Scroll) */}
       <div className="md:hidden space-y-3">
-        {tags.map((t) => (
+        {paginatedTags.map((t) => (
           <div
             key={t._id}
             onClick={() => setDetailTag(t)}
@@ -197,17 +270,28 @@ export default function RfidTagsPage() {
               </div>
             </div>
 
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+            <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
               {t.status === 'active' && (
-                <button
-                  onClick={() => setReplaceModal(t)}
-                  className="btn-secondary py-1 px-2.5 text-xs"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" /> Replace
-                </button>
+                <>
+                  <button
+                    onClick={() => setReplaceModal(t)}
+                    className="btn-secondary py-1 px-2 text-xs"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" /> Replace
+                  </button>
+                  <button
+                    onClick={() => handleMarkStatus(t, 'damaged')}
+                    className="btn-secondary py-1 px-2 text-xs text-amber-700"
+                  >
+                    <AlertTriangle className="h-3.5 w-3.5" /> Damaged
+                  </button>
+                </>
               )}
-              <button onClick={() => viewHistory(t._id)} className="btn-secondary py-1 px-2.5 text-xs">
+              <button onClick={() => viewHistory(t._id)} className="btn-secondary py-1 px-2 text-xs">
                 <History className="h-3.5 w-3.5" /> History
+              </button>
+              <button onClick={() => handleDeleteTag(t)} className="btn-secondary py-1 px-2 text-xs text-rose-600">
+                <Trash2 className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
@@ -228,7 +312,7 @@ export default function RfidTagsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {tags.map((t) => (
+            {paginatedTags.map((t) => (
               <tr
                 key={t._id}
                 onClick={() => setDetailTag(t)}
@@ -252,17 +336,33 @@ export default function RfidTagsPage() {
                 <td className="px-4 py-3 text-xs text-slate-500">
                   {t.assignedAt ? new Date(t.assignedAt).toLocaleString() : '—'}
                 </td>
-                <td className="px-4 py-3 text-right space-x-2" onClick={(e) => e.stopPropagation()}>
+                <td className="px-4 py-3 text-right whitespace-nowrap space-x-1.5" onClick={(e) => e.stopPropagation()}>
                   {t.status === 'active' && (
-                    <button
-                      onClick={() => setReplaceModal(t)}
-                      className="btn-secondary py-1 px-2.5 text-xs"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" /> Replace
-                    </button>
+                    <>
+                      <button
+                        onClick={() => setReplaceModal(t)}
+                        className="btn-secondary py-1 px-2.5 text-xs"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" /> Replace
+                      </button>
+                      <button
+                        onClick={() => handleMarkStatus(t, 'damaged')}
+                        className="btn-secondary py-1 px-2 text-xs text-amber-700"
+                        title="Mark Damaged"
+                      >
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                      </button>
+                    </>
                   )}
                   <button onClick={() => viewHistory(t._id)} className="btn-secondary py-1 px-2.5 text-xs">
                     <History className="h-3.5 w-3.5" /> History
+                  </button>
+                  <button
+                    onClick={() => handleDeleteTag(t)}
+                    className="btn-secondary py-1 px-2 text-xs text-rose-600"
+                    title="Delete Tag"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </td>
               </tr>
@@ -270,6 +370,14 @@ export default function RfidTagsPage() {
           </tbody>
         </table>
       </div>
+
+      <Pagination
+        page={safePage}
+        totalPages={totalPages}
+        totalItems={filteredTags.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
 
       {/* Replace Tag Modal */}
       {replaceModal && (

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
-import { LoadingSpinner, ErrorAlert } from '../../components/Common';
-import { Bell, CheckCheck, Send, AlertCircle } from 'lucide-react';
+import { LoadingSpinner, ErrorAlert, Pagination } from '../../components/Common';
+import { Bell, CheckCheck, Send, AlertCircle, Search, Trash2 } from 'lucide-react';
 
 export default function NotificationsPage() {
   const [notifications, setNotifications] = useState([]);
@@ -10,6 +10,10 @@ export default function NotificationsPage() {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [reqForm, setReqForm] = useState({ title: '', message: '', recipient: 'admin' });
+  const [search, setSearch] = useState('');
+  const [readFilter, setReadFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const pageSize = 8;
 
   const loadNotifications = async () => {
     setLoading(true);
@@ -39,6 +43,33 @@ export default function NotificationsPage() {
     window.dispatchEvent(new Event('viztags-notifications-updated'));
     loadNotifications();
   };
+
+  const handleDeleteNotification = async (id) => {
+    if (!window.confirm('Delete this notification?')) return;
+    try {
+      await api.delete(`/notifications/${id}`);
+      window.dispatchEvent(new Event('viztags-notifications-updated'));
+      loadNotifications();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to delete notification');
+    }
+  };
+
+  const filteredNotifications = notifications.filter((n) => {
+    const q = search.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      (n.title || '').toLowerCase().includes(q) ||
+      (n.message || '').toLowerCase().includes(q) ||
+      (n.senderName || '').toLowerCase().includes(q);
+    const matchesRead =
+      readFilter === 'all' || (readFilter === 'unread' ? !n.isRead : n.isRead);
+    return matchesSearch && matchesRead;
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filteredNotifications.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedNotifications = filteredNotifications.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const handleSendRequest = async (e) => {
     e.preventDefault();
@@ -135,36 +166,83 @@ export default function NotificationsPage() {
         </div>
 
         {/* Inbox */}
-        <div className="lg:col-span-2 card divide-y divide-slate-100">
-          {notifications.map((n) => (
-            <div key={n._id} className={`p-4 flex items-start justify-between gap-4 ${n.isRead ? 'opacity-65' : 'bg-[#F2E6D4]/20'}`}>
-              <div className="flex items-start gap-3">
-                <div className="mt-0.5 rounded-lg bg-[#F2E6D4] p-2 text-[#5A010E]">
-                  <Bell className="h-4 w-4" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-semibold text-slate-900">{n.title}</p>
-                    {n.senderName && (
-                      <span className="text-[10px] rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600">
-                        From: {n.senderName}
-                      </span>
-                    )}
+        <div className="lg:col-span-2 space-y-3">
+          <div className="card p-3 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+            <div className="relative flex-1">
+              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search notifications..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+                className="input-field pl-9"
+              />
+            </div>
+            <select
+              value={readFilter}
+              onChange={(e) => {
+                setReadFilter(e.target.value);
+                setPage(1);
+              }}
+              className="input-field sm:w-40"
+            >
+              <option value="all">All ({notifications.length})</option>
+              <option value="unread">Unread</option>
+              <option value="read">Read</option>
+            </select>
+          </div>
+
+          <div className="card divide-y divide-slate-100">
+            {paginatedNotifications.map((n) => (
+              <div key={n._id} className={`p-4 flex items-start justify-between gap-4 ${n.isRead ? 'opacity-65' : 'bg-[#F2E6D4]/20'}`}>
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 rounded-lg bg-[#F2E6D4] p-2 text-[#5A010E]">
+                    <Bell className="h-4 w-4" />
                   </div>
-                  <p className="text-xs text-slate-600 mt-0.5">{n.message}</p>
-                  <p className="text-[11px] text-slate-400 mt-1">{new Date(n.createdAt).toLocaleString()}</p>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-semibold text-slate-900">{n.title}</p>
+                      {n.senderName && (
+                        <span className="text-[10px] rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600">
+                          From: {n.senderName}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-slate-600 mt-0.5">{n.message}</p>
+                    <p className="text-[11px] text-slate-400 mt-1">{new Date(n.createdAt).toLocaleString()}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {!n.isRead && (
+                    <button onClick={() => markRead(n._id)} className="btn-secondary py-1 px-2.5 text-xs">
+                      Mark Read
+                    </button>
+                  )}
+                  <button
+                    onClick={() => handleDeleteNotification(n._id)}
+                    className="btn-secondary py-1 px-2 text-xs text-rose-600"
+                    title="Delete Notification"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
-              {!n.isRead && (
-                <button onClick={() => markRead(n._id)} className="btn-secondary py-1 px-2.5 text-xs shrink-0">
-                  Mark Read
-                </button>
-              )}
-            </div>
-          ))}
-          {notifications.length === 0 && (
-            <div className="p-8 text-center text-sm text-slate-500">No notifications yet.</div>
-          )}
+            ))}
+            {paginatedNotifications.length === 0 && (
+              <div className="p-8 text-center text-sm text-slate-500">No notifications found.</div>
+            )}
+          </div>
+
+          <Pagination
+            page={safePage}
+            totalPages={totalPages}
+            totalItems={filteredNotifications.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+          />
         </div>
       </div>
     </div>

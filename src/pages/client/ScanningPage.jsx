@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
-import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal } from '../../components/Common';
-import { Play, Square, Plus, Radio, Send } from 'lucide-react';
+import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal, Pagination } from '../../components/Common';
+import { Play, Square, Plus, Radio, Send, Trash2, Search } from 'lucide-react';
 
 export default function ScanningPage() {
   const [readers, setReaders] = useState([]);
@@ -17,6 +17,10 @@ export default function ScanningPage() {
   const [epcInput, setEpcInput] = useState('');
   const [showReaderModal, setShowReaderModal] = useState(false);
   const [detailSession, setDetailSession] = useState(null);
+  const [sessionSearch, setSessionSearch] = useState('');
+  const [sessionStatusFilter, setSessionStatusFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [readerForm, setReaderForm] = useState({
     readerName: '',
     manufacturer: 'Impinj',
@@ -129,6 +133,41 @@ export default function ScanningPage() {
     }
   };
 
+  const handleDeleteSession = async (s) => {
+    if (!window.confirm('Delete this scan session and its read records?')) return;
+    try {
+      await api.delete(`/scan-sessions/${s._id}`);
+      loadData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to delete session');
+    }
+  };
+
+  const handleDeleteReader = async (readerId) => {
+    if (!readerId || !window.confirm('Delete selected RFID reader?')) return;
+    try {
+      await api.delete(`/readers/${readerId}`);
+      setSelectedReader('');
+      loadData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to delete reader');
+    }
+  };
+
+  const filteredSessions = sessions.filter((s) => {
+    const q = sessionSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      (s.readerId?.readerName || '').toLowerCase().includes(q) ||
+      (s.sessionType || '').toLowerCase().includes(q);
+    const matchesStatus = sessionStatusFilter === 'all' || s.status === sessionStatusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filteredSessions.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedSessions = filteredSessions.slice((safePage - 1) * pageSize, safePage * pageSize);
+
   if (loading) return <LoadingSpinner />;
 
   return (
@@ -153,17 +192,33 @@ export default function ScanningPage() {
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end gap-3 sm:gap-4">
             <div className="flex-1 min-w-0 sm:min-w-[200px]">
               <label className="text-xs font-medium text-slate-700 block">Select RFID Reader</label>
-              <select
-                className="input-field mt-1 w-full"
-                value={selectedReader}
-                onChange={(e) => setSelectedReader(e.target.value)}
-              >
-                {readers.map((r) => (
-                  <option key={r._id} value={r._id}>
-                    {r.readerName} ({r.model} • {r.connectionType})
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center gap-1.5 mt-1">
+                <select
+                  className="input-field w-full"
+                  value={selectedReader}
+                  onChange={(e) => setSelectedReader(e.target.value)}
+                >
+                  {readers.length > 0 ? (
+                    readers.map((r) => (
+                      <option key={r._id} value={r._id}>
+                        {r.readerName} ({r.connectionType})
+                      </option>
+                    ))
+                  ) : (
+                    <option value="">No Readers Registered</option>
+                  )}
+                </select>
+                {selectedReader && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteReader(selectedReader)}
+                    className="btn-secondary p-2.5 text-rose-600 shrink-0"
+                    title="Delete Selected Reader"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
             </div>
             <div>
               <label className="text-xs font-medium text-slate-700 block">Session Type</label>
@@ -172,8 +227,6 @@ export default function ScanningPage() {
                 value={sessionType}
                 onChange={(e) => setSessionType(e.target.value)}
               >
-                <option value="morning_check">Morning Check (Opening)</option>
-                <option value="evening_check">Evening Check (Closing)</option>
                 <option value="verification">Inventory Verification</option>
                 <option value="stock_in">Stock In</option>
                 <option value="stock_out">Stock Out</option>
@@ -285,10 +338,39 @@ export default function ScanningPage() {
         )}
       </div>
 
+      {/* Search & Filter Scan Sessions */}
+      <div className="card p-3 sm:p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+        <div className="relative flex-1">
+          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Search scan sessions by reader or type..."
+            value={sessionSearch}
+            onChange={(e) => {
+              setSessionSearch(e.target.value);
+              setPage(1);
+            }}
+            className="input-field pl-9"
+          />
+        </div>
+        <select
+          value={sessionStatusFilter}
+          onChange={(e) => {
+            setSessionStatusFilter(e.target.value);
+            setPage(1);
+          }}
+          className="input-field sm:w-40"
+        >
+          <option value="all">All Status ({sessions.length})</option>
+          <option value="active">Active</option>
+          <option value="completed">Completed</option>
+        </select>
+      </div>
+
       {/* Mobile Session History (Zero Horizontal Scroll) */}
       <div className="md:hidden space-y-3">
         <h2 className="text-base font-semibold text-slate-900 px-1">Scan Session History</h2>
-        {sessions.map((s) => (
+        {paginatedSessions.map((s) => (
           <div
             key={s._id}
             onClick={() => setDetailSession(s)}
@@ -319,6 +401,15 @@ export default function ScanningPage() {
                 <span className="font-semibold text-rose-600">{s.unknownTagsCount}</span>
               </div>
             </div>
+            <div className="pt-2 border-t border-slate-100 flex justify-end" onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                onClick={() => handleDeleteSession(s)}
+                className="btn-secondary py-1 px-2 text-xs text-rose-600"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Delete
+              </button>
+            </div>
           </div>
         ))}
       </div>
@@ -338,10 +429,11 @@ export default function ScanningPage() {
               <th className="px-4 py-3">Total Reads</th>
               <th className="px-4 py-3">Unknown</th>
               <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {sessions.map((s) => (
+            {paginatedSessions.map((s) => (
               <tr
                 key={s._id}
                 onClick={() => setDetailSession(s)}
@@ -356,11 +448,29 @@ export default function ScanningPage() {
                 <td className="px-4 py-3">
                   <StatusBadge status={s.status} />
                 </td>
+                <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSession(s)}
+                    className="btn-secondary py-1 px-2 text-xs text-rose-600"
+                    title="Delete Session"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      <Pagination
+        page={safePage}
+        totalPages={totalPages}
+        totalItems={filteredSessions.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
 
       {showReaderModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6">

@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import api from '../../services/api';
-import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal } from '../../components/Common';
-import { Printer, Plus, RotateCcw, Code } from 'lucide-react';
+import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal, Pagination } from '../../components/Common';
+import { Printer, Plus, RotateCcw, Code, Trash2, Search } from 'lucide-react';
 
 export default function PrintingPage() {
   const [printers, setPrinters] = useState([]);
@@ -13,6 +13,10 @@ export default function PrintingPage() {
   const [showPrinterModal, setShowPrinterModal] = useState(false);
   const [zplPreview, setZplPreview] = useState(null);
   const [detailJob, setDetailJob] = useState(null);
+  const [jobSearch, setJobSearch] = useState('');
+  const [jobStatusFilter, setJobStatusFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
 
   const [jobForm, setJobForm] = useState({
     printerId: '',
@@ -93,6 +97,41 @@ export default function PrintingPage() {
       setError(err.response?.data?.message || 'Retry failed');
     }
   };
+
+  const handleDeletePrinter = async (pr) => {
+    if (!window.confirm(`Delete printer "${pr.printerName}"?`)) return;
+    try {
+      await api.delete(`/printers/${pr._id}`);
+      loadData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to delete printer');
+    }
+  };
+
+  const handleDeleteJob = async (job) => {
+    if (!window.confirm(`Delete print job for ${job.EPC}?`)) return;
+    try {
+      await api.delete(`/print-jobs/${job._id}`);
+      loadData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to delete print job');
+    }
+  };
+
+  const filteredJobs = printJobs.filter((j) => {
+    const q = jobSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      (j.EPC || '').toLowerCase().includes(q) ||
+      (j.productId?.productName || '').toLowerCase().includes(q) ||
+      (j.printerId?.printerName || '').toLowerCase().includes(q);
+    const matchesStatus = jobStatusFilter === 'all' || j.status === jobStatusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filteredJobs.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedJobs = filteredJobs.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   if (loading) return <LoadingSpinner />;
 
@@ -184,14 +223,24 @@ export default function PrintingPage() {
           <h2 className="text-base font-semibold text-slate-900 mb-3">Registered Printers</h2>
           <div className="space-y-3">
             {printers.map((pr) => (
-              <div key={pr._id} className="rounded-lg border border-slate-200 p-3 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">{pr.printerName}</p>
+              <div key={pr._id} className="rounded-lg border border-slate-200 p-3 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-900 truncate">{pr.printerName}</p>
                   <p className="text-xs text-slate-500">
                     {pr.manufacturer} {pr.model} • {pr.connectionType}
                   </p>
                 </div>
-                <StatusBadge status={pr.status} />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <StatusBadge status={pr.status} />
+                  <button
+                    type="button"
+                    onClick={() => handleDeletePrinter(pr)}
+                    className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                    title="Delete Printer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             ))}
             {printers.length === 0 && <p className="text-xs text-slate-500">No printers registered.</p>}
@@ -199,10 +248,40 @@ export default function PrintingPage() {
         </div>
       </div>
 
+      {/* Search & Filter Print Jobs */}
+      <div className="card p-3 sm:p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+        <div className="relative flex-1">
+          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Search print jobs by EPC, product, or printer..."
+            value={jobSearch}
+            onChange={(e) => {
+              setJobSearch(e.target.value);
+              setPage(1);
+            }}
+            className="input-field pl-9"
+          />
+        </div>
+        <select
+          value={jobStatusFilter}
+          onChange={(e) => {
+            setJobStatusFilter(e.target.value);
+            setPage(1);
+          }}
+          className="input-field sm:w-44"
+        >
+          <option value="all">All Statuses ({printJobs.length})</option>
+          <option value="completed">Completed</option>
+          <option value="queued">Queued</option>
+          <option value="failed">Failed</option>
+        </select>
+      </div>
+
       {/* Mobile Print History (Zero Horizontal Scroll) */}
       <div className="md:hidden space-y-3">
         <h2 className="text-base font-semibold text-slate-900 px-1">Print & Encoding History</h2>
-        {printJobs.map((job) => (
+        {paginatedJobs.map((job) => (
           <div
             key={job._id}
             onClick={() => setDetailJob(job)}
@@ -241,6 +320,9 @@ export default function PrintingPage() {
                   <RotateCcw className="h-3.5 w-3.5" /> Retry
                 </button>
               )}
+              <button onClick={() => handleDeleteJob(job)} className="btn-secondary py-1 px-2 text-xs text-rose-600">
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
             </div>
           </div>
         ))}
@@ -264,7 +346,7 @@ export default function PrintingPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {printJobs.map((job) => (
+            {paginatedJobs.map((job) => (
               <tr
                 key={job._id}
                 onClick={() => setDetailJob(job)}
@@ -291,12 +373,27 @@ export default function PrintingPage() {
                       <RotateCcw className="h-3.5 w-3.5" /> Retry
                     </button>
                   )}
+                  <button
+                    onClick={() => handleDeleteJob(job)}
+                    className="btn-secondary py-1 px-2 text-xs text-rose-600"
+                    title="Delete Print Job"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      <Pagination
+        page={safePage}
+        totalPages={totalPages}
+        totalItems={filteredJobs.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
 
       {zplPreview && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6">

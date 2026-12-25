@@ -54,7 +54,7 @@ export default function LandingPage() {
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#5A010E] text-white shadow-sm">
               <Radio className="h-5 w-5" />
             </div>
-            <span className="text-lg font-bold tracking-tight text-slate-900">VIZtags</span>
+            <span className="text-lg font-bold tracking-tight text-slate-900">VizTags</span>
           </a>
 
           {/* Desktop Nav Links */}
@@ -414,7 +414,7 @@ export default function LandingPage() {
               to={dashboardPath}
               className="inline-flex items-center gap-2 rounded-xl bg-[#5A010E] px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-[#5A010E]/20 hover:bg-[#43010A] hover:-translate-y-0.5 transition-all"
             >
-              {isClientLoggedIn ? 'Go to Dashboard' : 'Launch VIZtags'}
+              {isClientLoggedIn ? 'Go to Dashboard' : 'Launch VizTags'}
               <ArrowRight className="h-4 w-4" />
             </Link>
             <a
@@ -428,7 +428,7 @@ export default function LandingPage() {
       </section>
 
       <footer className="border-t border-slate-200/70 bg-white py-6 text-center text-xs text-slate-400">
-        VIZtags • RFID Inventory Management System
+        VizTags • RFID Inventory Management System
       </footer>
     </div>
   );

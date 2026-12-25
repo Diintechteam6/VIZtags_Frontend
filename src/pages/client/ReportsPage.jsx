@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
-import { LoadingSpinner, ErrorAlert, DetailModal } from '../../components/Common';
-import { Download, Shield } from 'lucide-react';
+import { LoadingSpinner, ErrorAlert, DetailModal, Pagination } from '../../components/Common';
+import { Download, Shield, Search } from 'lucide-react';
 
 export default function ReportsPage() {
   const [report, setReport] = useState(null);
@@ -9,6 +9,10 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [detailLog, setDetailLog] = useState(null);
+  const [search, setSearch] = useState('');
+  const [moduleFilter, setModuleFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const pageSize = 12;
 
   useEffect(() => {
     Promise.all([api.get('/reports/summary'), api.get('/audit-logs')])
@@ -86,6 +90,22 @@ export default function ReportsPage() {
     }
   };
 
+  const modules = [...new Set(auditLogs.map((l) => l.module).filter(Boolean))];
+  const filteredLogs = auditLogs.filter((l) => {
+    const q = search.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      (l.action || '').toLowerCase().includes(q) ||
+      (l.module || '').toLowerCase().includes(q) ||
+      (l.userId?.name || '').toLowerCase().includes(q);
+    const matchesMod = moduleFilter === 'all' || l.module === moduleFilter;
+    return matchesSearch && matchesMod;
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filteredLogs.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedLogs = filteredLogs.slice((safePage - 1) * pageSize, safePage * pageSize);
+
   if (loading) return <LoadingSpinner />;
 
   return (
@@ -116,13 +136,45 @@ export default function ReportsPage() {
         ))}
       </div>
 
+      {/* Search & Filter Audit Trail */}
+      <div className="card p-3 sm:p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+        <div className="relative flex-1">
+          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Search audit logs by action, module, or user..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            className="input-field pl-9"
+          />
+        </div>
+        <select
+          value={moduleFilter}
+          onChange={(e) => {
+            setModuleFilter(e.target.value);
+            setPage(1);
+          }}
+          className="input-field sm:w-44 capitalize"
+        >
+          <option value="all">All Modules ({auditLogs.length})</option>
+          {modules.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {/* Mobile Audit Trail (Zero Horizontal Scroll) */}
       <div className="md:hidden space-y-2.5">
         <div className="flex items-center gap-2 px-1">
           <Shield className="h-4 w-4 text-[#5A010E]" />
           <h2 className="text-base font-semibold text-slate-900">Audit Trail</h2>
         </div>
-        {auditLogs.map((log) => (
+        {paginatedLogs.map((log) => (
           <div
             key={log._id}
             onClick={() => setDetailLog(log)}
@@ -158,7 +210,7 @@ export default function ReportsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {auditLogs.map((log) => (
+            {paginatedLogs.map((log) => (
               <tr
                 key={log._id}
                 onClick={() => setDetailLog(log)}
@@ -173,6 +225,14 @@ export default function ReportsPage() {
           </tbody>
         </table>
       </div>
+
+      <Pagination
+        page={safePage}
+        totalPages={totalPages}
+        totalItems={filteredLogs.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
 
       <DetailModal
         open={Boolean(detailLog)}

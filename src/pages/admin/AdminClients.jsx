@@ -4,7 +4,8 @@ import Swal from 'sweetalert2';
 import api, { TOKEN_KEYS } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal } from '../../components/Common';
-import { Plus, Power, MoreVertical, LogIn, Edit2, Trash2 } from 'lucide-react';
+import { fileToCompressedLogoDataUrl } from '../../utils/imageResize';
+import { Plus, Power, MoreVertical, LogIn, Edit2, Trash2, ImagePlus, X } from 'lucide-react';
 
 const PRESET_BUSINESS_TYPES = [
   'Jewellery',
@@ -39,6 +40,9 @@ export default function AdminClients() {
     ownerName: '',
     email: '',
     phone: '',
+    gstNumber: '',
+    panNumber: '',
+    logo: '',
     address: '',
     businessType: 'Retail & General Store',
     loginPassword: '',
@@ -83,6 +87,9 @@ export default function AdminClients() {
       ownerName: c.ownerName || '',
       email: c.email || '',
       phone: c.phone || '',
+      gstNumber: c.gstNumber || '',
+      panNumber: c.panNumber || '',
+      logo: c.logo || '',
       address: c.address || '',
       businessType: isPreset ? c.businessType : 'Other',
       loginPassword: '',
@@ -102,6 +109,9 @@ export default function AdminClients() {
           ownerName: form.ownerName,
           email: form.email,
           phone: form.phone,
+          gstNumber: form.gstNumber,
+          panNumber: form.panNumber,
+          logo: form.logo,
           address: form.address,
           businessType: finalBusinessType,
         });
@@ -194,9 +204,18 @@ export default function AdminClients() {
             className="card p-4 space-y-3 cursor-pointer"
           >
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="font-bold text-sm text-slate-900 truncate">{c.businessName}</p>
-                <p className="text-xs text-slate-500 truncate">{c.email}</p>
+              <div className="flex items-center gap-2.5 min-w-0">
+                {c.logo && (
+                  <img
+                    src={c.logo}
+                    alt={c.businessName}
+                    className="h-9 w-9 rounded-lg object-cover border border-slate-200 shrink-0"
+                  />
+                )}
+                <div className="min-w-0">
+                  <p className="font-bold text-sm text-slate-900 truncate">{c.businessName}</p>
+                  <p className="text-xs text-slate-500 truncate">{c.email}</p>
+                </div>
               </div>
               <StatusBadge status={c.status} />
             </div>
@@ -305,8 +324,19 @@ export default function AdminClients() {
                 className="hover:bg-slate-50 cursor-pointer"
               >
                 <td className="px-4 py-3">
-                  <p className="font-semibold text-slate-900">{c.businessName}</p>
-                  <p className="text-xs text-slate-500">{c.email}</p>
+                  <div className="flex items-center gap-2.5">
+                    {c.logo && (
+                      <img
+                        src={c.logo}
+                        alt={c.businessName}
+                        className="h-8 w-8 rounded-lg object-cover border border-slate-200 shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900">{c.businessName}</p>
+                      <p className="text-xs text-slate-500">{c.email}</p>
+                    </div>
+                  </div>
                 </td>
                 <td className="px-4 py-3 text-slate-700">{c.ownerName}</td>
                 <td className="px-4 py-3">
@@ -500,6 +530,69 @@ export default function AdminClients() {
                     />
                   </div>
                 </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-medium text-slate-700">GST Number</label>
+                    <input
+                      maxLength={15}
+                      placeholder="e.g., 09ABCDE1234F1Z5"
+                      className="input-field mt-1 font-mono uppercase"
+                      value={form.gstNumber}
+                      onChange={(e) => setForm({ ...form, gstNumber: e.target.value.toUpperCase() })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-slate-700">PAN Number</label>
+                    <input
+                      maxLength={10}
+                      placeholder="e.g., ABCDE1234F"
+                      className="input-field mt-1 font-mono uppercase"
+                      value={form.panNumber}
+                      onChange={(e) => setForm({ ...form, panNumber: e.target.value.toUpperCase() })}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-700">Shop Logo</label>
+                  <div className="mt-1 flex items-center gap-3">
+                    {form.logo ? (
+                      <div className="relative h-14 w-14 rounded-xl border border-slate-200 overflow-hidden bg-slate-50 shrink-0">
+                        <img src={form.logo} alt="Shop Logo" className="h-full w-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => setForm({ ...form, logo: '' })}
+                          className="absolute top-0.5 right-0.5 rounded-full bg-white/90 p-0.5 text-rose-600 shadow hover:bg-white"
+                          title="Remove logo"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="h-14 w-14 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-slate-400 shrink-0">
+                        <ImagePlus className="h-5 w-5" />
+                      </div>
+                    )}
+                    <label className="flex-1 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors">
+                      <span>{form.logo ? 'Change Shop Logo' : 'Upload Shop Logo (PNG/JPG)'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          try {
+                            const dataUrl = await fileToCompressedLogoDataUrl(file);
+                            setForm((prev) => ({ ...prev, logo: dataUrl }));
+                          } catch (err) {
+                            setError(err.message);
+                          }
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
                 <div>
                   <label className="text-xs font-medium text-slate-700">Address</label>
                   <input
@@ -534,6 +627,8 @@ export default function AdminClients() {
                 { label: 'Owner Name', value: detailClient.ownerName },
                 { label: 'Email', value: detailClient.email },
                 { label: 'Phone', value: detailClient.phone || '—' },
+                { label: 'GST Number', value: detailClient.gstNumber || '—', mono: true },
+                { label: 'PAN Number', value: detailClient.panNumber || '—', mono: true },
                 { label: 'State', value: detailClient.state || '—' },
                 { label: 'City', value: detailClient.city || '—' },
                 { label: 'Business Type', value: detailClient.businessType },

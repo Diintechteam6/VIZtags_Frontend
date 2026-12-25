@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { ErrorAlert } from '../components/Common';
 import { ShieldCheck, Save, Lock } from 'lucide-react';
 
-export default function ProfilePage() {
+export default function ProfilePage({ embedded = false }) {
   const { user, refreshSessions } = useAuth();
   const [form, setForm] = useState({
     name: '',
@@ -32,8 +32,8 @@ export default function ProfilePage() {
     user?.role === 'superadmin'
       ? 'Super Admin'
       : user?.role === 'admin'
-      ? 'City Admin'
-      : 'Client Business';
+        ? 'City Admin'
+        : 'Client Business';
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -66,10 +66,12 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">My Profile</h1>
-      </div>
+    <div className={embedded ? 'space-y-4' : 'max-w-2xl mx-auto space-y-6'}>
+      {!embedded && (
+        <div>
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">My Profile</h1>
+        </div>
+      )}
 
       <ErrorAlert message={error} onClose={() => setError('')} />
       {savedMsg && (

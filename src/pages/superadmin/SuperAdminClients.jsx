@@ -4,7 +4,8 @@ import Swal from 'sweetalert2';
 import api, { TOKEN_KEYS } from '../../services/api';
 import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal } from '../../components/Common';
 import { INDIA_STATES, INDIA_STATES_CITIES } from '../../data/indiaStatesCities';
-import { Plus, Power, MoreVertical, LogIn, Edit2, Trash2 } from 'lucide-react';
+import { fileToCompressedLogoDataUrl } from '../../utils/imageResize';
+import { Plus, Power, MoreVertical, LogIn, Edit2, Trash2, ImagePlus, X } from 'lucide-react';
 
 export default function SuperAdminClients() {
   const [clients, setClients] = useState([]);
@@ -21,6 +22,9 @@ export default function SuperAdminClients() {
     ownerName: '',
     email: '',
     phone: '',
+    gstNumber: '',
+    panNumber: '',
+    logo: '',
     address: '',
     state: '',
     city: '',
@@ -52,6 +56,9 @@ export default function SuperAdminClients() {
     ownerName: '',
     email: '',
     phone: '',
+    gstNumber: '',
+    panNumber: '',
+    logo: '',
     address: '',
     state: '',
     city: '',
@@ -99,6 +106,9 @@ export default function SuperAdminClients() {
       ownerName: c.ownerName || '',
       email: c.email || '',
       phone: c.phone || '',
+      gstNumber: c.gstNumber || '',
+      panNumber: c.panNumber || '',
+      logo: c.logo || '',
       address: c.address || '',
       state: matchedState,
       city: c.city || '',
@@ -122,6 +132,9 @@ export default function SuperAdminClients() {
           ownerName: form.ownerName,
           email: form.email,
           phone: form.phone,
+          gstNumber: form.gstNumber,
+          panNumber: form.panNumber,
+          logo: form.logo,
           address: form.address,
           state: form.state,
           city: form.city,
@@ -234,6 +247,10 @@ export default function SuperAdminClients() {
                 <span className="text-[10px] uppercase text-slate-400 block">Admin</span>
                 <span className="font-medium text-slate-800">{c.assignedAdminId?.name || 'Unassigned'}</span>
               </div>
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Tags Used</span>
+                <span className="font-bold text-[#5A010E]">{c.totalTags ?? 0}</span>
+              </div>
             </div>
             <div className="pt-2 border-t border-slate-100 flex justify-end relative" onClick={(e) => e.stopPropagation()}>
               <button
@@ -307,6 +324,7 @@ export default function SuperAdminClients() {
               <th className="px-4 py-3">Type</th>
               <th className="px-4 py-3">Assigned Admin</th>
               <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3">Tags Used</th>
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
@@ -318,8 +336,19 @@ export default function SuperAdminClients() {
                 className="hover:bg-slate-50 cursor-pointer"
               >
                 <td className="px-4 py-3">
-                  <p className="font-semibold text-slate-900">{c.businessName}</p>
-                  <p className="text-xs text-slate-500">{c.email}</p>
+                  <div className="flex items-center gap-2.5">
+                    {c.logo && (
+                      <img
+                        src={c.logo}
+                        alt={c.businessName}
+                        className="h-8 w-8 rounded-lg object-cover border border-slate-200 shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900">{c.businessName}</p>
+                      <p className="text-xs text-slate-500">{c.email}</p>
+                    </div>
+                  </div>
                 </td>
                 <td className="px-4 py-3 text-slate-700">{c.ownerName}</td>
                 <td className="px-4 py-3 text-slate-600">
@@ -335,6 +364,11 @@ export default function SuperAdminClients() {
                 <td className="px-4 py-3 text-slate-600">{c.assignedAdminId?.name || 'Unassigned'}</td>
                 <td className="px-4 py-3">
                   <StatusBadge status={c.status} />
+                </td>
+                <td className="px-4 py-3">
+                  <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-800">
+                    {c.totalTags ?? 0}
+                  </span>
                 </td>
                 <td className="px-4 py-3 text-right relative" onClick={(e) => e.stopPropagation()}>
                   <button
@@ -573,6 +607,69 @@ export default function SuperAdminClients() {
                   })()}
                 </div>
               )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-medium text-slate-700">GST Number</label>
+                  <input
+                    maxLength={15}
+                    placeholder="e.g., 09ABCDE1234F1Z5"
+                    className="input-field mt-1 font-mono uppercase"
+                    value={form.gstNumber}
+                    onChange={(e) => setForm({ ...form, gstNumber: e.target.value.toUpperCase() })}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-700">PAN Number</label>
+                  <input
+                    maxLength={10}
+                    placeholder="e.g., ABCDE1234F"
+                    className="input-field mt-1 font-mono uppercase"
+                    value={form.panNumber}
+                    onChange={(e) => setForm({ ...form, panNumber: e.target.value.toUpperCase() })}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-medium text-slate-700">Shop Logo</label>
+                <div className="mt-1 flex items-center gap-3">
+                  {form.logo ? (
+                    <div className="relative h-14 w-14 rounded-xl border border-slate-200 overflow-hidden bg-slate-50 shrink-0">
+                      <img src={form.logo} alt="Shop Logo" className="h-full w-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => setForm({ ...form, logo: '' })}
+                        className="absolute top-0.5 right-0.5 rounded-full bg-white/90 p-0.5 text-rose-600 shadow hover:bg-white"
+                        title="Remove logo"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="h-14 w-14 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-slate-400 shrink-0">
+                      <ImagePlus className="h-5 w-5" />
+                    </div>
+                  )}
+                  <label className="flex-1 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors">
+                    <span>{form.logo ? 'Change Shop Logo' : 'Upload Shop Logo (PNG/JPG)'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          const dataUrl = await fileToCompressedLogoDataUrl(file);
+                          setForm((prev) => ({ ...prev, logo: dataUrl }));
+                        } catch (err) {
+                          setError(err.message);
+                        }
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
               <div>
                 <label className="text-xs font-medium text-slate-700">Address</label>
                 <input
@@ -607,11 +704,14 @@ export default function SuperAdminClients() {
                 { label: 'Owner Name', value: detailClient.ownerName },
                 { label: 'Email', value: detailClient.email },
                 { label: 'Phone', value: detailClient.phone || '—' },
+                { label: 'GST Number', value: detailClient.gstNumber || '—', mono: true },
+                { label: 'PAN Number', value: detailClient.panNumber || '—', mono: true },
                 { label: 'State', value: detailClient.state || '—' },
                 { label: 'City', value: detailClient.city || '—' },
                 { label: 'Business Type', value: detailClient.businessType },
                 { label: 'Assigned Admin', value: detailClient.assignedAdminId?.name || 'Unassigned' },
                 { label: 'Status', value: detailClient.status },
+                { label: 'Total Tags Used', value: String(detailClient.totalTags ?? 0) },
                 { label: 'Address', value: detailClient.address || '—', fullWidth: true },
               ]
             : []

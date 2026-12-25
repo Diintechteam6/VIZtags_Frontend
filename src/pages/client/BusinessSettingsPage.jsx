@@ -1,13 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import api from '../../services/api';
+import { useNavigate } from 'react-router-dom';
+import api, { TOKEN_KEYS } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { LoadingSpinner, ErrorAlert } from '../../components/Common';
-import { Save, MapPin, Plus, Trash2 } from 'lucide-react';
+import { Save, MapPin, Plus, Trash2, LogOut, ShieldCheck, Lock } from 'lucide-react';
 
 export default function BusinessSettingsPage() {
+  const { user, logout, refreshSessions } = useAuth();
+  const navigate = useNavigate();
   const [client, setClient] = useState(null);
+  const [accountEmail, setAccountEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
   const [locations, setLocations] = useState([]);
   const [locForm, setLocForm] = useState({ locationName: '', address: '', locationType: 'store' });
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [savedMsg, setSavedMsg] = useState('');
 
@@ -28,15 +35,38 @@ export default function BusinessSettingsPage() {
     loadData();
   }, []);
 
+  useEffect(() => {
+    if (user?.email) setAccountEmail(user.email);
+  }, [user?.email]);
+
   const handleSave = async (e) => {
     e.preventDefault();
+    setSaving(true);
+    setError('');
     setSavedMsg('');
     try {
-      const { data } = await api.put('/client/settings', client);
+      const [{ data }, profileRes] = await Promise.all([
+        api.put('/client/settings', client),
+        api.put('/auth/profile', {
+          name: client.ownerName,
+          email: accountEmail,
+          phone: client.phone || '',
+          address: client.address || '',
+          ...(newPassword.trim() ? { password: newPassword.trim() } : {}),
+        }),
+      ]);
       setClient(data.client);
-      setSavedMsg('Business settings updated.');
+      const role = user?.role || 'client';
+      if (profileRes?.data?.user && TOKEN_KEYS[role]) {
+        localStorage.setItem(TOKEN_KEYS[role].user, JSON.stringify(profileRes.data.user));
+      }
+      await refreshSessions();
+      setNewPassword('');
+      setSavedMsg('Profile & Business settings updated successfully.');
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to update settings');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -62,21 +92,45 @@ export default function BusinessSettingsPage() {
   return (
     <div className="w-full space-y-6">
       <div>
-        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Business Settings & Locations</h1>
+        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Profile &amp; Business Settings</h1>
       </div>
 
       <ErrorAlert message={error} onClose={() => setError('')} />
       {savedMsg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
           {savedMsg}
         </div>
       )}
 
-      <form onSubmit={handleSave} className="card p-6 space-y-4">
+      <form onSubmit={handleSave} className="card p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <div className="flex items-center gap-3 min-w-0">
+            {client.logo ? (
+              <img
+                src={client.logo}
+                alt={client.businessName}
+                className="h-12 w-12 rounded-xl object-cover border border-slate-200 shrink-0"
+              />
+            ) : (
+              <div className="h-12 w-12 rounded-xl bg-[#5A010E] text-[#F5C542] flex items-center justify-center shrink-0">
+                <ShieldCheck className="h-6 w-6" />
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="text-base font-bold text-slate-900 truncate">{client.ownerName || user?.name}</p>
+              <p className="text-xs text-slate-500 truncate">{accountEmail || user?.email}</p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F2E6D4] px-3 py-1 text-xs font-bold text-[#5A010E]">
+            <Lock className="h-3 w-3" /> Client Business
+          </span>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="text-xs font-medium text-slate-700">Business Name</label>
             <input
+              required
               className="input-field mt-1"
               value={client.businessName}
               onChange={(e) => setClient({ ...client, businessName: e.target.value })}
@@ -85,19 +139,36 @@ export default function BusinessSettingsPage() {
           <div>
             <label className="text-xs font-medium text-slate-700">Owner Name</label>
             <input
+              required
               className="input-field mt-1"
               value={client.ownerName}
               onChange={(e) => setClient({ ...client, ownerName: e.target.value })}
             />
           </div>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label className="text-xs font-medium text-slate-700">Login Email</label>
+            <input
+              type="email"
+              required
+              className="input-field mt-1"
+              value={accountEmail}
+              onChange={(e) => setAccountEmail(e.target.value)}
+            />
+          </div>
           <div>
             <label className="text-xs font-medium text-slate-700">Phone</label>
             <input
               className="input-field mt-1"
               value={client.phone || ''}
               onChange={(e) => setClient({ ...client, phone: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className="text-xs font-medium text-slate-700">Address</label>
+            <input
+              className="input-field mt-1"
+              value={client.address || ''}
+              onChange={(e) => setClient({ ...client, address: e.target.value })}
             />
           </div>
           <div>
@@ -115,17 +186,21 @@ export default function BusinessSettingsPage() {
             />
           </div>
         </div>
+
         <div>
-          <label className="text-xs font-medium text-slate-700">Address</label>
+          <label className="text-xs font-medium text-slate-700">New Password (optional)</label>
           <input
+            type="password"
+            placeholder="Leave blank to keep current password"
             className="input-field mt-1"
-            value={client.address || ''}
-            onChange={(e) => setClient({ ...client, address: e.target.value })}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
           />
         </div>
-        <div className="flex justify-end">
-          <button type="submit" className="btn-primary">
-            <Save className="h-4 w-4" /> Save Settings
+
+        <div className="flex justify-end pt-1">
+          <button type="submit" disabled={saving} className="btn-primary">
+            <Save className="h-4 w-4" /> {saving ? 'Saving...' : 'Save Settings'}
           </button>
         </div>
       </form>
@@ -169,6 +244,25 @@ export default function BusinessSettingsPage() {
           </div>
         </div>
       )}
+
+      <div className="card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-base font-bold text-slate-900">Account Session</h2>
+          <p className="text-xs text-slate-500 mt-0.5">Sign out from your store workspace on this device.</p>
+        </div>
+        <button
+          type="button"
+          onClick={async () => {
+            const role = user?.role || 'client';
+            await logout(role);
+            navigate(role === 'admin' ? '/admin/login' : '/client/login');
+          }}
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-5 py-2.5 text-sm font-semibold text-rose-700 transition-colors shrink-0"
+        >
+          <LogOut className="h-4 w-4" />
+          Sign Out
+        </button>
+      </div>
     </div>
   );
 }

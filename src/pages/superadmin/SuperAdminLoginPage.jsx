@@ -47,7 +47,7 @@ export default function SuperAdminLoginPage() {
               <ShieldCheck className="h-6 w-6" />
             </div>
             <h1 className="text-2xl font-bold text-slate-900">Super Admin Sign In</h1>
-            <p className="mt-1 text-sm text-slate-500">Access the VIZtags platform administration panel.</p>
+            <p className="mt-1 text-sm text-slate-500">Access the VizTags platform administration panel.</p>
           </div>
 
           <ErrorAlert message={error} onClose={() => setError('')} />

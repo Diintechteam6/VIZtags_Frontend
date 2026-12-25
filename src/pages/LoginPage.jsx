@@ -45,7 +45,7 @@ export default function LoginPage({ expectedRole = null }) {
   }
 
   const meta = ROLE_META[expectedRole] || {
-    title: 'VIZtags',
+    title: 'VizTags',
     subtitle: 'RFID-Based Inventory Management System',
     demos: [
       { label: 'Super Admin', email: 'superadmin@viztags.com' },

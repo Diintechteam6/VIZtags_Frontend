@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import api from '../../services/api';
-import { LoadingSpinner, ErrorAlert, StatusBadge, StatCard, DetailModal } from '../../components/Common';
-import { ArrowDownLeft, ArrowUpRight, Sliders, ClipboardCheck, Boxes } from 'lucide-react';
+import { LoadingSpinner, ErrorAlert, StatusBadge, StatCard, DetailModal, Pagination } from '../../components/Common';
+import { ArrowDownLeft, ArrowUpRight, Sliders, ClipboardCheck, Boxes, RotateCcw, AlertTriangle, Search } from 'lucide-react';
 
 export default function InventoryPage() {
   const [summary, setSummary] = useState(null);
@@ -17,6 +17,9 @@ export default function InventoryPage() {
     productId: '',
     quantity: 1,
     newQuantity: 0,
+    epc: '',
+    condition: 'good',
+    statusChoice: 'damaged',
     reference: '',
     remarks: '',
   });
@@ -24,6 +27,10 @@ export default function InventoryPage() {
   const [selectedSessionId, setSelectedSessionId] = useState('');
   const [verificationResult, setVerificationResult] = useState(null);
   const [detailTx, setDetailTx] = useState(null);
+  const [histSearch, setHistSearch] = useState('');
+  const [histTypeFilter, setHistTypeFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
 
   const loadData = async () => {
     setLoading(true);
@@ -56,18 +63,64 @@ export default function InventoryPage() {
     setError('');
     setSuccessMsg('');
     try {
-      const payload =
-        opForm.type === 'adjustment'
-          ? { productId: opForm.productId, newQuantity: Number(opForm.newQuantity), reference: opForm.reference, remarks: opForm.remarks }
-          : { productId: opForm.productId, quantity: Number(opForm.quantity), reference: opForm.reference, remarks: opForm.remarks };
-
-      await api.post(`/inventory/${opForm.type}`, payload);
-      setSuccessMsg(`Inventory ${opForm.type.replace('-', ' ')} recorded successfully.`);
+      if (opForm.type === 'return') {
+        await api.post('/inventory/return', {
+          productId: opForm.productId,
+          quantity: Number(opForm.quantity),
+          condition: opForm.condition,
+          epc: opForm.epc,
+          reference: opForm.reference,
+          remarks: opForm.remarks,
+        });
+        setSuccessMsg('Customer return recorded successfully.');
+      } else if (opForm.type === 'mark-status') {
+        await api.post('/inventory/mark-status', {
+          productId: opForm.productId,
+          quantity: Number(opForm.quantity),
+          status: opForm.statusChoice,
+          epc: opForm.epc,
+          remarks: opForm.remarks,
+        });
+        setSuccessMsg(`Marked as ${opForm.statusChoice} successfully.`);
+      } else {
+        const epcList = opForm.epc
+          .split(/[\s,]+/)
+          .map((s) => s.trim().toUpperCase())
+          .filter(Boolean);
+        const payload =
+          opForm.type === 'adjustment'
+            ? { productId: opForm.productId, newQuantity: Number(opForm.newQuantity), reference: opForm.reference, remarks: opForm.remarks }
+            : {
+                productId: opForm.productId,
+                quantity: Number(opForm.quantity),
+                reference: opForm.reference,
+                remarks: opForm.remarks,
+                ...(opForm.type === 'stock-in' && epcList.length > 0 ? { epcs: epcList } : {}),
+              };
+        await api.post(`/inventory/${opForm.type}`, payload);
+        setSuccessMsg(`Inventory ${opForm.type.replace('-', ' ')} recorded successfully.`);
+      }
+      setOpForm((prev) => ({ ...prev, epc: '', reference: '', remarks: '' }));
       loadData();
     } catch (err) {
       setError(err.response?.data?.message || 'Stock operation failed');
     }
   };
+
+  const filteredHistory = history.filter((h) => {
+    const q = histSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      (h.productId?.productName || '').toLowerCase().includes(q) ||
+      (h.reference || '').toLowerCase().includes(q) ||
+      (h.remarks || '').toLowerCase().includes(q);
+    const matchesType = histTypeFilter === 'all' || h.transactionType === histTypeFilter;
+    return matchesSearch && matchesType;
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filteredHistory.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedHistory = filteredHistory.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const handleVerify = async (confirmAdjustments = false) => {
     if (!selectedSessionId) return;
@@ -104,18 +157,18 @@ export default function InventoryPage() {
       )}
 
       {summary && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <StatCard title="Active Products" value={summary.totalProducts} icon={Boxes} color="blue" />
-          <StatCard title="Total Stock Units" value={summary.totalUnits} color="emerald" />
-          <StatCard title="Low Stock Items" value={summary.lowStockCount} color="rose" />
-          <StatCard
-            title="Inventory Value"
-            value={`₹${Number(summary.totalValuation || 0).toLocaleString('en-IN', {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
-            })}`}
-            color="indigo"
-          />
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <StatCard title="Available Stock Units" value={summary.totalUnits} subtitle={`${summary.totalProducts} active products`} icon={Boxes} color="emerald" />
+            <StatCard title="Sold Units" value={summary.soldTotal || 0} color="blue" />
+            <StatCard title="Returned Units" value={summary.returnedTotal || 0} color="indigo" />
+            <StatCard
+              title="Damaged / Missing"
+              value={`${summary.damagedTotal || 0} / ${summary.missingTotal || 0}`}
+              subtitle={`${summary.lowStockCount} low stock`}
+              color="rose"
+            />
+          </div>
         </div>
       )}
 
@@ -123,25 +176,39 @@ export default function InventoryPage() {
         {/* Stock Operations */}
         <div className="card p-4 sm:p-5 space-y-4">
           <h2 className="text-base font-semibold text-slate-900">Stock Operation</h2>
-          <div className="grid grid-cols-3 gap-1.5 sm:flex sm:gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
             <button
               type="button"
               onClick={() => setOpForm({ ...opForm, type: 'stock-in' })}
-              className={`${opForm.type === 'stock-in' ? 'btn-primary' : 'btn-secondary'} px-2 py-2 sm:px-3 sm:py-2 text-[11px] sm:text-xs justify-center whitespace-nowrap`}
+              className={`${opForm.type === 'stock-in' ? 'btn-primary' : 'btn-secondary'} px-2 py-2 text-[11px] justify-center whitespace-nowrap`}
             >
               <ArrowDownLeft className="h-3.5 w-3.5 shrink-0" /> Stock In
             </button>
             <button
               type="button"
               onClick={() => setOpForm({ ...opForm, type: 'stock-out' })}
-              className={`${opForm.type === 'stock-out' ? 'btn-primary' : 'btn-secondary'} px-2 py-2 sm:px-3 sm:py-2 text-[11px] sm:text-xs justify-center whitespace-nowrap`}
+              className={`${opForm.type === 'stock-out' ? 'btn-primary' : 'btn-secondary'} px-2 py-2 text-[11px] justify-center whitespace-nowrap`}
             >
               <ArrowUpRight className="h-3.5 w-3.5 shrink-0" /> Stock Out
             </button>
             <button
               type="button"
+              onClick={() => setOpForm({ ...opForm, type: 'return' })}
+              className={`${opForm.type === 'return' ? 'btn-primary' : 'btn-secondary'} px-2 py-2 text-[11px] justify-center whitespace-nowrap`}
+            >
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" /> Return
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpForm({ ...opForm, type: 'mark-status' })}
+              className={`${opForm.type === 'mark-status' ? 'btn-primary' : 'btn-secondary'} px-2 py-2 text-[11px] justify-center whitespace-nowrap`}
+            >
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> Damaged
+            </button>
+            <button
+              type="button"
               onClick={() => setOpForm({ ...opForm, type: 'adjustment' })}
-              className={`${opForm.type === 'adjustment' ? 'btn-primary' : 'btn-secondary'} px-2 py-2 sm:px-3 sm:py-2 text-[11px] sm:text-xs justify-center whitespace-nowrap`}
+              className={`${opForm.type === 'adjustment' ? 'btn-primary' : 'btn-secondary'} col-span-2 sm:col-span-1 px-2 py-2 text-[11px] justify-center whitespace-nowrap`}
             >
               <Sliders className="h-3.5 w-3.5 shrink-0" /> Adjust
             </button>
@@ -149,9 +216,11 @@ export default function InventoryPage() {
 
           <form onSubmit={handleStockOperation} className="space-y-3">
             <div>
-              <label className="text-xs font-medium text-slate-700">Product *</label>
+              <label className="text-xs font-medium text-slate-700">
+                Product {opForm.epc.trim() && (opForm.type === 'return' || opForm.type === 'mark-status') ? '(Optional if EPC scanned)' : '*'}
+              </label>
               <select
-                required
+                required={!opForm.epc.trim() || (opForm.type !== 'return' && opForm.type !== 'mark-status')}
                 className="input-field mt-1"
                 value={opForm.productId}
                 onChange={(e) => setOpForm({ ...opForm, productId: e.target.value })}
@@ -159,11 +228,50 @@ export default function InventoryPage() {
                 <option value="">Select product...</option>
                 {products.map((p) => (
                   <option key={p._id} value={p._id}>
-                    {p.productName} ({p.SKU}) — Current: {p.totalQuantity}
+                    {p.productName} ({p.SKU}) — Avail: {p.totalQuantity}
                   </option>
                 ))}
               </select>
             </div>
+            {(opForm.type === 'stock-in' || opForm.type === 'return' || opForm.type === 'mark-status') && (
+              <div>
+                <label className="text-xs font-medium text-slate-700">
+                  RFID Tag EPC {opForm.type === 'stock-in' ? '(Optional — prevents duplicate stock-in)' : '(Scan tag to auto-identify)'}
+                </label>
+                <input
+                  placeholder="Scan or paste EPC..."
+                  className="input-field mt-1 font-mono uppercase"
+                  value={opForm.epc}
+                  onChange={(e) => setOpForm({ ...opForm, epc: e.target.value })}
+                />
+              </div>
+            )}
+            {opForm.type === 'return' && (
+              <div>
+                <label className="text-xs font-medium text-slate-700">Returned Item Condition</label>
+                <select
+                  className="input-field mt-1"
+                  value={opForm.condition}
+                  onChange={(e) => setOpForm({ ...opForm, condition: e.target.value })}
+                >
+                  <option value="good">Good (Restock to Available)</option>
+                  <option value="damaged">Damaged (Move to Damaged Stock)</option>
+                </select>
+              </div>
+            )}
+            {opForm.type === 'mark-status' && (
+              <div>
+                <label className="text-xs font-medium text-slate-700">Stock Issue Type</label>
+                <select
+                  className="input-field mt-1"
+                  value={opForm.statusChoice}
+                  onChange={(e) => setOpForm({ ...opForm, statusChoice: e.target.value })}
+                >
+                  <option value="damaged">Damaged</option>
+                  <option value="missing">Missing</option>
+                </select>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-3">
               {opForm.type === 'adjustment' ? (
                 <div>
@@ -288,89 +396,83 @@ export default function InventoryPage() {
         </div>
       </div>
 
-      {/* Morning vs Evening Check & Rack Analytics */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-        {/* Rack / Box Wise Stock */}
-        <div className="card p-4 sm:p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-900">Rack / Box Wise Stock</h2>
-            <span className="text-[11px] font-medium text-slate-500">{products.length} items</span>
-          </div>
-          <div className="space-y-2 max-h-56 overflow-y-auto">
-            {Object.entries(
-              products.reduce((acc, p) => {
-                const rack = p.rackLocation?.trim() || 'Unassigned Rack';
-                if (!acc[rack]) acc[rack] = { units: 0, value: 0, items: 0 };
-                acc[rack].items += 1;
-                acc[rack].units += p.totalQuantity || 0;
-                acc[rack].value += (p.totalQuantity || 0) * (p.sellingPrice || 0);
-                return acc;
-              }, {})
-            ).map(([rack, info]) => (
-              <div
-                key={rack}
-                className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs"
-              >
-                <div>
-                  <p className="font-semibold text-slate-900">{rack}</p>
-                  <p className="text-[11px] text-slate-500">{info.items} products • {info.units} units</p>
-                </div>
-                <span className="font-bold text-[#5A010E]">
-                  ₹{Number(info.value).toLocaleString('en-IN')}
-                </span>
-              </div>
-            ))}
-            {products.length === 0 && (
-              <p className="text-xs text-slate-500 py-4 text-center">No products in inventory yet.</p>
-            )}
-          </div>
+      {/* Rack / Box Wise Stock */}
+      <div className="card p-4 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-slate-900">Rack / Box Wise Stock</h2>
+          <span className="text-[11px] font-medium text-slate-500">{products.length} items</span>
         </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-64 overflow-y-auto">
+          {Object.entries(
+            products.reduce((acc, p) => {
+              const rack = p.rackLocation?.trim() || 'Unassigned Rack';
+              if (!acc[rack]) acc[rack] = { units: 0, value: 0, items: 0 };
+              acc[rack].items += 1;
+              acc[rack].units += p.totalQuantity || 0;
+              acc[rack].value += (p.totalQuantity || 0) * (p.sellingPrice || 0);
+              return acc;
+            }, {})
+          ).map(([rack, info]) => (
+            <div
+              key={rack}
+              className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs"
+            >
+              <div>
+                <p className="font-semibold text-slate-900">{rack}</p>
+                <p className="text-[11px] text-slate-500">{info.items} products • {info.units} units</p>
+              </div>
+              <span className="font-bold text-[#5A010E]">
+                ₹{Number(info.value).toLocaleString('en-IN')}
+              </span>
+            </div>
+          ))}
+          {products.length === 0 && (
+            <p className="text-xs text-slate-500 py-4 text-center sm:col-span-2 lg:col-span-3">
+              No products in inventory yet.
+            </p>
+          )}
+        </div>
+      </div>
 
-        {/* Morning vs Evening Check Summary */}
-        <div className="card p-4 sm:p-5 space-y-3">
-          <h2 className="text-base font-semibold text-slate-900">Morning vs Evening Check</h2>
-          <p className="text-xs text-slate-500">
-            Compare opening (Morning) vs closing (Evening) RFID scans to track items sold or moved.
-          </p>
-          {(() => {
-            const morning = sessions.find((s) => s.sessionType === 'morning_check' && s.status === 'completed') ||
-              sessions.find((s) => s.sessionType === 'morning_check');
-            const evening = sessions.find((s) => s.sessionType === 'evening_check' && s.status === 'completed') ||
-              sessions.find((s) => s.sessionType === 'evening_check');
-            const mCount = morning?.uniqueTagsCount ?? null;
-            const eCount = evening?.uniqueTagsCount ?? null;
-            const diff = mCount !== null && eCount !== null ? Math.max(0, mCount - eCount) : null;
-            return (
-              <div className="grid grid-cols-3 gap-2 pt-1 text-center">
-                <div className="rounded-xl bg-[#F2E6D4]/60 p-3">
-                  <span className="text-[10px] uppercase font-semibold text-[#5A010E] block">Morning</span>
-                  <span className="text-lg font-extrabold text-slate-900">{mCount !== null ? mCount : '—'}</span>
-                  <span className="block text-[10px] text-slate-500">
-                    {morning ? new Date(morning.startedAt).toLocaleDateString() : 'No scan'}
-                  </span>
-                </div>
-                <div className="rounded-xl bg-amber-50 p-3">
-                  <span className="text-[10px] uppercase font-semibold text-amber-800 block">Evening</span>
-                  <span className="text-lg font-extrabold text-slate-900">{eCount !== null ? eCount : '—'}</span>
-                  <span className="block text-[10px] text-slate-500">
-                    {evening ? new Date(evening.startedAt).toLocaleDateString() : 'No scan'}
-                  </span>
-                </div>
-                <div className="rounded-xl bg-emerald-50 p-3">
-                  <span className="text-[10px] uppercase font-semibold text-emerald-700 block">Sold / Moved</span>
-                  <span className="text-lg font-extrabold text-emerald-700">{diff !== null ? diff : '—'}</span>
-                  <span className="block text-[10px] text-slate-500">Difference</span>
-                </div>
-              </div>
-            );
-          })()}
+      {/* Search & Filter Stock Movement History */}
+      <div className="card p-3 sm:p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+        <div className="relative flex-1">
+          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Search movements by product, reference, or remarks..."
+            value={histSearch}
+            onChange={(e) => {
+              setHistSearch(e.target.value);
+              setPage(1);
+            }}
+            className="input-field pl-9"
+          />
         </div>
+        <select
+          value={histTypeFilter}
+          onChange={(e) => {
+            setHistTypeFilter(e.target.value);
+            setPage(1);
+          }}
+          className="input-field sm:w-48"
+        >
+          <option value="all">All Types ({history.length})</option>
+          <option value="stock_in">Stock In</option>
+          <option value="sale">Sale / Checkout</option>
+          <option value="return">Return</option>
+          <option value="exchange">Exchange</option>
+          <option value="damaged">Damaged</option>
+          <option value="missing">Missing</option>
+          <option value="stock_out">Stock Out</option>
+          <option value="adjustment">Adjustment</option>
+        </select>
       </div>
 
       {/* Mobile Transaction History (Zero Horizontal Scroll) */}
       <div className="md:hidden space-y-3">
         <h2 className="text-base font-semibold text-slate-900 px-1">Stock Movement History</h2>
-        {history.map((h) => (
+        {paginatedHistory.map((h) => (
           <div
             key={h._id}
             onClick={() => setDetailTx(h)}
@@ -428,7 +530,7 @@ export default function InventoryPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {history.map((h) => (
+            {paginatedHistory.map((h) => (
               <tr
                 key={h._id}
                 onClick={() => setDetailTx(h)}
@@ -450,6 +552,14 @@ export default function InventoryPage() {
           </tbody>
         </table>
       </div>
+
+      <Pagination
+        page={safePage}
+        totalPages={totalPages}
+        totalItems={filteredHistory.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
 
       <DetailModal
         open={Boolean(detailTx)}

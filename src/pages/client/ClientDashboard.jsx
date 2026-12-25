@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { StatCard, LoadingSpinner, ErrorAlert } from '../../components/Common';
 import { Package, Boxes, Tags, AlertTriangle, ArrowRight } from 'lucide-react';
 
 export default function ClientDashboard() {
+  const { user } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -25,10 +27,24 @@ export default function ClientDashboard() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight sm:whitespace-nowrap">
-            Business Inventory Dashboard
-          </h1>
+        <div className="flex items-center gap-3 min-w-0">
+          {user?.clientId?.logo && (
+            <img
+              src={user.clientId.logo}
+              alt={user.clientId.businessName || 'Shop Logo'}
+              className="h-11 w-11 sm:h-14 sm:w-14 rounded-2xl object-cover border border-slate-200 shadow-xs bg-white shrink-0"
+            />
+          )}
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight sm:whitespace-nowrap">
+              Business Inventory Dashboard
+            </h1>
+            {user?.clientId?.businessName && (
+              <p className="text-xs sm:text-sm font-semibold text-[#5A010E] truncate">
+                {user.clientId.businessName}
+              </p>
+            )}
+          </div>
         </div>
         <div className="flex gap-2">
           <Link to="/client/scanning" className="btn-primary">

@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import api from '../../services/api';
-import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal } from '../../components/Common';
-import { Plus, Search, FolderPlus, Edit2, QrCode, Printer, SlidersHorizontal } from 'lucide-react';
+import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal, Pagination } from '../../components/Common';
+import { Plus, Search, FolderPlus, Edit2, QrCode, Printer, SlidersHorizontal, Trash2 } from 'lucide-react';
 
 export default function ProductsPage() {
   const [products, setProducts] = useState([]);
@@ -14,6 +14,8 @@ export default function ProductsPage() {
   const [categoryFilter, setCategoryFilter] = useState('');
   const [sortBy, setSortBy] = useState('newest');
   const [showFilters, setShowFilters] = useState(false);
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [showProdModal, setShowProdModal] = useState(false);
   const [showCatModal, setShowCatModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -120,9 +122,10 @@ export default function ProductsPage() {
       } else {
         const res = await api.post('/products', prodForm);
         if (res.data?.product) {
+          const createdTags = res.data.tags || (res.data.tag ? [res.data.tag] : []);
           setQrProduct({
             ...res.data.product,
-            activeTags: res.data.tag ? [res.data.tag] : [],
+            activeTags: createdTags,
           });
         }
       }
@@ -143,6 +146,17 @@ export default function ProductsPage() {
       loadData();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to create category');
+    }
+  };
+
+  const handleDeleteProduct = async (prod) => {
+    if (!window.confirm(`Delete "${prod.productName}" (${prod.SKU})?`)) return;
+    setError('');
+    try {
+      await api.delete(`/products/${prod._id}`);
+      loadData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to delete product');
     }
   };
 
@@ -172,6 +186,10 @@ export default function ProductsPage() {
       if (sortBy === 'rack_asc') return (a.rackLocation || 'zzz').localeCompare(b.rackLocation || 'zzz');
       return 0;
     });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const paginatedProducts = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   if (loading) return <LoadingSpinner />;
 
@@ -305,7 +323,7 @@ export default function ProductsPage() {
 
       {/* Mobile Card View (Zero Horizontal Scroll) */}
       <div className="md:hidden space-y-3">
-        {filtered.map((p) => (
+        {paginatedProducts.map((p) => (
           <div
             key={p._id}
             onClick={() => setDetailProduct(p)}
@@ -349,6 +367,16 @@ export default function ProductsPage() {
                         className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
                       >
                         <Edit2 className="h-3.5 w-3.5" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenActionId(null);
+                          handleDeleteProduct(p);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Delete
                       </button>
                     </div>
                   </>
@@ -420,7 +448,7 @@ export default function ProductsPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {filtered.map((p) => (
+            {paginatedProducts.map((p) => (
               <tr
                 key={p._id}
                 onClick={() => setDetailProduct(p)}
@@ -505,6 +533,16 @@ export default function ProductsPage() {
                         >
                           <Edit2 className="h-3.5 w-3.5" /> Edit
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenActionId(null);
+                            handleDeleteProduct(p);
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Delete
+                        </button>
                       </div>
                     </>
                   )}
@@ -521,6 +559,14 @@ export default function ProductsPage() {
           </tbody>
         </table>
       </div>
+
+      <Pagination
+        page={safePage}
+        totalPages={totalPages}
+        totalItems={filtered.length}
+        pageSize={pageSize}
+        onPageChange={setPage}
+      />
 
       {/* Product Modal */}
       {showProdModal &&
@@ -750,48 +796,99 @@ export default function ProductsPage() {
       {/* Tag & QR Code Label Preview Modal */}
       {qrProduct &&
         createPortal(
-          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6">
-            <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl text-center space-y-4">
-            <h2 className="text-lg font-bold text-slate-900">RFID Tag & QR Label</h2>
-            <div className="rounded-xl border-2 border-dashed border-[#5A010E]/30 bg-[#F2E6D4]/25 p-4 space-y-3">
-              <div className="flex justify-center bg-white p-3 rounded-lg inline-block mx-auto shadow-xs">
-                <QRCodeSVG
-                  value={JSON.stringify({
-                    sku: qrProduct.SKU,
-                    name: qrProduct.productName,
-                    epc: qrProduct.activeTags?.[0]?.EPC || 'UNASSIGNED',
-                    rack: qrProduct.rackLocation || '',
-                    price: qrProduct.sellingPrice || 0,
-                  })}
-                  size={132}
-                />
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6"
+            onClick={() => setQrProduct(null)}
+          >
+            <div
+              className={`bg-white rounded-2xl w-full p-5 sm:p-6 shadow-2xl max-h-[88vh] flex flex-col gap-4 ${
+                (qrProduct.activeTags?.length || 0) > 1 ? 'max-w-3xl' : 'max-w-sm'
+              }`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                <div className="text-left min-w-0">
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900 truncate">
+                    {qrProduct.productName}
+                  </h2>
+                  <p className="text-xs text-slate-500 font-mono">
+                    SKU: {qrProduct.SKU}
+                    {qrProduct.rackLocation ? ` • ${qrProduct.rackLocation}` : ''}
+                  </p>
+                </div>
+                <span className="inline-flex items-center rounded-full bg-[#F2E6D4] px-3 py-1 text-xs font-bold text-[#5A010E] shrink-0">
+                  {qrProduct.activeTags?.length || 0} {qrProduct.activeTags?.length === 1 ? 'Label' : 'Labels'}
+                </span>
               </div>
-              <div className="text-xs space-y-1">
-                <p className="font-bold text-sm text-slate-900">{qrProduct.productName}</p>
-                <p className="text-slate-600 font-mono">SKU: {qrProduct.SKU}</p>
-                {qrProduct.rackLocation && (
-                  <p className="text-[#5A010E] font-semibold">Rack / Box: {qrProduct.rackLocation}</p>
-                )}
-                <p className="font-bold text-slate-900">
-                  ₹{Number(qrProduct.sellingPrice || 0).toLocaleString('en-IN')}
-                </p>
-                <p className="font-mono text-[11px] bg-white border border-slate-200 rounded px-2 py-1 text-slate-700 break-all">
-                  Tag EPC: {qrProduct.activeTags?.[0]?.EPC || 'No Tag Assigned'}
-                </p>
+
+              <div
+                className={`overflow-y-auto pr-1 ${
+                  (qrProduct.activeTags?.length || 0) > 1
+                    ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'
+                    : 'space-y-3'
+                }`}
+              >
+                {(qrProduct.activeTags?.length > 0
+                  ? qrProduct.activeTags
+                  : [{ _id: 'none', EPC: 'No Tag Assigned' }]
+                ).map((tag, idx, arr) => (
+                  <div
+                    key={tag._id || idx}
+                    className="rounded-xl border border-dashed border-[#5A010E]/30 bg-[#FAF6F0] p-3.5 flex flex-col items-center text-center gap-2.5"
+                  >
+                    <div className="w-full flex items-center justify-between text-[10px]">
+                      {arr.length > 1 ? (
+                        <span className="rounded-full bg-[#5A010E] px-2 py-0.5 font-bold text-[#F5C542]">
+                          Piece {idx + 1}/{arr.length}
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-[#5A010E] px-2 py-0.5 font-bold text-[#F5C542]">
+                          RFID + QR
+                        </span>
+                      )}
+                      <span className="font-bold text-slate-900 text-xs">
+                        ₹{Number(qrProduct.sellingPrice || 0).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+
+                    <div className="bg-white p-2 rounded-lg border border-slate-200/80 shadow-xs">
+                      <QRCodeSVG
+                        value={JSON.stringify({
+                          sku: qrProduct.SKU,
+                          name: qrProduct.productName,
+                          epc: tag.EPC,
+                          rack: qrProduct.rackLocation || '',
+                          price: qrProduct.sellingPrice || 0,
+                        })}
+                        size={96}
+                      />
+                    </div>
+
+                    <div className="w-full space-y-1">
+                      <p className="font-bold text-xs text-slate-900 truncate">{qrProduct.productName}</p>
+                      {qrProduct.rackLocation && (
+                        <p className="text-[10px] font-semibold text-[#5A010E] truncate">{qrProduct.rackLocation}</p>
+                      )}
+                      <p className="font-mono text-[10px] bg-white border border-slate-200 rounded-md px-2 py-1 text-slate-700 break-all">
+                        {tag.EPC}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onClick={() => setQrProduct(null)} className="btn-secondary">
+                  Close
+                </button>
+                <button type="button" onClick={() => window.print()} className="btn-primary">
+                  <Printer className="h-4 w-4" /> Print {qrProduct.activeTags?.length > 1 ? 'All Labels' : 'Label'}
+                </button>
               </div>
             </div>
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setQrProduct(null)} className="btn-secondary">
-                Close
-              </button>
-              <button type="button" onClick={() => window.print()} className="btn-primary">
-                <Printer className="h-4 w-4" /> Print Label
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+          </div>,
+          document.body
+        )}
 
       <DetailModal
         open={Boolean(detailProduct)}

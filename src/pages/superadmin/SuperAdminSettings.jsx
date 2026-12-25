@@ -1,9 +1,14 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { LoadingSpinner, ErrorAlert } from '../../components/Common';
-import { Save, Settings, Shield } from 'lucide-react';
+import ProfilePage from '../ProfilePage';
+import { Save, Settings, Shield, LogOut } from 'lucide-react';
 
 export default function SuperAdminSettings() {
+  const { logout } = useAuth();
+  const navigate = useNavigate();
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -188,6 +193,26 @@ export default function SuperAdminSettings() {
           </div>
         </div>
       </form>
+
+      <ProfilePage embedded />
+
+      <div className="card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-base font-bold text-slate-900">Account Session</h2>
+          <p className="text-xs text-slate-500 mt-0.5">Sign out from your SuperAdmin session on this device.</p>
+        </div>
+        <button
+          type="button"
+          onClick={async () => {
+            await logout('superadmin');
+            navigate('/superadmin/login');
+          }}
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 px-5 py-2.5 text-sm font-semibold text-rose-700 transition-colors shrink-0"
+        >
+          <LogOut className="h-4 w-4" />
+          Sign Out
+        </button>
+      </div>
     </div>
   );
 }

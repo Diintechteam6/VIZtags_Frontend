@@ -9,7 +9,7 @@ export default function LoginVisual({ badge, title, subtitle }) {
       {/* Full-bleed background image */}
       <img
         src={loginSideImg}
-        alt="VIZtags RFID Inventory"
+        alt="VizTags RFID Inventory"
         className="absolute inset-0 w-full h-full object-cover object-center select-none pointer-events-none"
       />
 
@@ -22,7 +22,7 @@ export default function LoginVisual({ badge, title, subtitle }) {
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#5A010E] text-[#F5C542] shadow-sm">
             <Radio className="h-5 w-5" />
           </div>
-          <span className="text-lg font-bold text-[#5A010E]">VIZtags</span>
+          <span className="text-lg font-bold text-[#5A010E]">VizTags</span>
         </Link>
         <span className="rounded-full bg-[#F5C542] px-3 py-1 text-[11px] font-bold text-[#5A010E] shadow-sm">
           {badge}
