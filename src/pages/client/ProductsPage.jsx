@@ -4,7 +4,36 @@ import { QRCodeSVG } from 'qrcode.react';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal, Pagination } from '../../components/Common';
 import { confirmAction } from '../../utils/confirmDialog';
-import { Plus, Search, FolderPlus, Edit2, QrCode, Printer, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { Plus, Search, FolderPlus, Edit2, QrCode, Printer, SlidersHorizontal, Trash2, ImagePlus, X, Package } from 'lucide-react';
+
+function fileToCompressedProductImage(file) {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) {
+      reject(new Error('Please select a valid image file (PNG, JPG, WebP).'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image file'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file'));
+      img.onload = () => {
+        const maxSize = 320;
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function ProductsPage() {
   const [products, setProducts] = useState([]);
@@ -23,7 +52,9 @@ export default function ProductsPage() {
   const [skuManuallyEdited, setSkuManuallyEdited] = useState(false);
   const [openActionId, setOpenActionId] = useState(null);
   const [qrProduct, setQrProduct] = useState(null);
+  const [labelSize, setLabelSize] = useState('50x25mm');
   const [detailProduct, setDetailProduct] = useState(null);
+  const [selectedDetailEpcs, setSelectedDetailEpcs] = useState([]);
 
   const [prodForm, setProdForm] = useState({
     productName: '',
@@ -37,11 +68,16 @@ export default function ProductsPage() {
     totalQuantity: 0,
     lowStockThreshold: 10,
     rackLocation: '',
+    image: '',
+    tagType: 'Passive UHF',
     autoGenerateTag: true,
   });
 
   const [catForm, setCatForm] = useState({ categoryName: '', description: '', parentCategoryId: '' });
+  const [catMainParentId, setCatMainParentId] = useState('');
+  const [catManageSearch, setCatManageSearch] = useState('');
   const [catModalMode, setCatModalMode] = useState('category');
+  const [editingCategory, setEditingCategory] = useState(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -91,6 +127,8 @@ export default function ProductsPage() {
       totalQuantity: 0,
       lowStockThreshold: 10,
       rackLocation: '',
+      image: '',
+      tagType: 'Passive UHF',
       autoGenerateTag: true,
     });
     setShowProdModal(true);
@@ -110,6 +148,8 @@ export default function ProductsPage() {
       totalQuantity: p.totalQuantity,
       lowStockThreshold: p.lowStockThreshold,
       rackLocation: p.rackLocation || '',
+      image: p.image || '',
+      tagType: p.tagType || p.activeTags?.[0]?.tagType || 'Passive UHF',
       autoGenerateTag: false,
     });
     setShowProdModal(true);
@@ -138,16 +178,66 @@ export default function ProductsPage() {
     }
   };
 
-  const handleCreateCategory = async (e) => {
+  const handleSaveCategory = async (e) => {
     e.preventDefault();
     setError('');
     try {
-      await api.post('/categories', catForm);
+      if (editingCategory) {
+        await api.put(`/categories/${editingCategory._id}`, catForm);
+      } else {
+        await api.post('/categories', catForm);
+      }
+      setEditingCategory(null);
       setCatForm({ categoryName: '', description: '', parentCategoryId: '' });
       setShowCatModal(false);
       loadData();
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to create category');
+      setError(err.response?.data?.message || 'Failed to save category');
+    }
+  };
+
+  const getRootCategoryId = (cat) => {
+    let curr = cat;
+    const seen = new Set();
+    while (curr?.parentCategoryId) {
+      const pid = curr.parentCategoryId?._id || curr.parentCategoryId;
+      if (!pid || seen.has(pid)) break;
+      seen.add(pid);
+      const parent = categories.find((c) => c._id === pid);
+      if (!parent) break;
+      curr = parent;
+    }
+    return curr?._id || '';
+  };
+
+  const openEditCategory = (cat) => {
+    const parentId = cat.parentCategoryId?._id || cat.parentCategoryId || '';
+    const parentObj = parentId ? categories.find((c) => c._id === parentId) : null;
+    const rootId = parentObj ? getRootCategoryId(parentObj) : '';
+    setEditingCategory(cat);
+    setCatMainParentId(rootId);
+    setCatForm({
+      categoryName: cat.categoryName || '',
+      description: cat.description || '',
+      parentCategoryId: parentId,
+    });
+    setCatModalMode(parentId ? 'subcategory' : 'category');
+  };
+
+  const handleDeleteCategory = async (cat) => {
+    const ok = await confirmAction({
+      title: 'Delete Category?',
+      text: `Delete "${cat.categoryName}"?`,
+      confirmText: 'Yes, Delete',
+    });
+    if (!ok) return;
+    setError('');
+    try {
+      await api.delete(`/categories/${cat._id}`);
+      if (categoryFilter === cat._id) setCategoryFilter('');
+      loadData();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to delete category');
     }
   };
 
@@ -168,9 +258,52 @@ export default function ProductsPage() {
   };
 
   const mainCategories = categories.filter((c) => !c.parentCategoryId);
-  const subCategoriesForSelected = categories.filter(
-    (c) => (c.parentCategoryId?._id || c.parentCategoryId) === prodForm.categoryId
-  );
+
+  const getCategoryPath = (cat) => {
+    if (!cat) return '';
+    const parts = [cat.categoryName];
+    let curr = cat;
+    const seen = new Set([cat._id]);
+    while (curr?.parentCategoryId) {
+      const pid = curr.parentCategoryId?._id || curr.parentCategoryId;
+      if (!pid || seen.has(pid)) break;
+      seen.add(pid);
+      const parent = categories.find((c) => c._id === pid);
+      if (!parent) break;
+      parts.unshift(parent.categoryName);
+      curr = parent;
+    }
+    return parts.join(' › ');
+  };
+
+  const isDescendantOf = (cat, ancestorId) => {
+    let curr = cat;
+    const seen = new Set();
+    while (curr?.parentCategoryId) {
+      const pid = curr.parentCategoryId?._id || curr.parentCategoryId;
+      if (!pid || seen.has(pid)) return false;
+      if (pid === ancestorId) return true;
+      seen.add(pid);
+      curr = categories.find((c) => c._id === pid);
+    }
+    return false;
+  };
+
+  const subCategoriesForSelected = prodForm.categoryId
+    ? categories.filter((c) => isDescendantOf(c, prodForm.categoryId))
+    : [];
+
+  const openAddSubCategory = (parentCat) => {
+    setEditingCategory(null);
+    const rootId = parentCat ? getRootCategoryId(parentCat) : '';
+    setCatMainParentId(rootId);
+    setCatForm({
+      categoryName: '',
+      description: '',
+      parentCategoryId: parentCat?._id || '',
+    });
+    setCatModalMode('subcategory');
+  };
 
   const filtered = products
     .filter((p) => {
@@ -209,10 +342,17 @@ export default function ProductsPage() {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setShowCatModal(true)}
+            onClick={() => {
+              setEditingCategory(null);
+              setCatMainParentId('');
+              setCatManageSearch('');
+              setCatForm({ categoryName: '', description: '', parentCategoryId: '' });
+              setCatModalMode('category');
+              setShowCatModal(true);
+            }}
             className="btn-secondary px-3 py-1.5 text-xs sm:px-4 sm:py-2.5 sm:text-sm whitespace-nowrap"
           >
-            <FolderPlus className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> New Category
+            <FolderPlus className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> Categories
           </button>
           <button
             onClick={openNewProduct}
@@ -220,112 +360,57 @@ export default function ProductsPage() {
           >
             <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> Add Product
           </button>
-          <button
-            type="button"
-            onClick={() => setShowFilters((prev) => !prev)}
-            className={`${
-              showFilters || categoryFilter || sortBy !== 'newest' ? 'btn-primary' : 'btn-secondary'
-            } px-2.5 py-1.5 text-xs sm:px-3.5 sm:py-2.5 sm:text-sm whitespace-nowrap relative`}
-            title="Filter & Sort"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-            <span className="hidden sm:inline">Filter</span>
-          </button>
         </div>
       </div>
 
       <ErrorAlert message={error} onClose={() => setError('')} />
 
-      {showFilters && (
-        <div className="card p-3.5 sm:p-4 space-y-3">
-          {/* Categories chips */}
-          <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 flex-nowrap sm:flex-wrap">
-            <button
-              type="button"
-              onClick={() => setCategoryFilter('')}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] sm:text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                !categoryFilter
-                  ? 'bg-[#5A010E] border-[#5A010E] text-[#F2E6D4]'
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              All
-              <span className="rounded-full bg-black/10 px-1.5 py-0.5 text-[10px]">
-                {products.length}
-              </span>
-            </button>
-            {categories.map((c) => {
-              const selected = categoryFilter === c._id;
-              return (
-                <button
-                  type="button"
-                  key={c._id}
-                  onClick={() => setCategoryFilter(selected ? '' : c._id)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 sm:px-3 py-1 text-[11px] sm:text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                    selected
-                      ? 'bg-[#5A010E] border-[#5A010E] text-[#F2E6D4]'
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  {c.categoryName}
-                  <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${selected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}`}>
-                    {c.productCount}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="input-field sm:w-48"
-            >
-              <option value="">All Categories</option>
-              {categories.map((c) => (
-                <option key={c._id} value={c._id}>
-                  {c.categoryName}
-                </option>
-              ))}
-            </select>
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="input-field sm:w-48"
-            >
-              <option value="newest">Sort: Latest</option>
-              <option value="name_asc">Name (A → Z)</option>
-              <option value="stock_asc">Stock (Low → High)</option>
-              <option value="stock_desc">Stock (High → Low)</option>
-              <option value="price_desc">Price (High → Low)</option>
-              <option value="rack_asc">Rack / Box (A → Z)</option>
-            </select>
-            {(categoryFilter || sortBy !== 'newest') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setCategoryFilter('');
-                  setSortBy('newest');
-                }}
-                className="btn-secondary col-span-2 sm:col-span-1 text-xs"
-              >
-                Reset Filters
-              </button>
-            )}
-          </div>
+      <div className="card p-3 sm:p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+        <div className="relative flex-1">
+          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder="Search by product, SKU, or rack/box..."
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            className="input-field pl-9"
+          />
         </div>
-      )}
-
-      <div className="relative max-w-sm">
-        <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-        <input
-          type="text"
-          placeholder="Search by product, SKU, or rack/box..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="input-field pl-9"
-        />
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
+          <select
+            value={categoryFilter}
+            onChange={(e) => {
+              setCategoryFilter(e.target.value);
+              setPage(1);
+            }}
+            className="input-field sm:w-44"
+          >
+            <option value="">All Categories</option>
+            {categories.map((c) => (
+              <option key={c._id} value={c._id}>
+                {c.categoryName}
+              </option>
+            ))}
+          </select>
+          <select
+            value={sortBy}
+            onChange={(e) => {
+              setSortBy(e.target.value);
+              setPage(1);
+            }}
+            className="input-field sm:w-44"
+          >
+            <option value="newest">Sort: Latest</option>
+            <option value="name_asc">Name (A → Z)</option>
+            <option value="stock_asc">Stock (Low → High)</option>
+            <option value="stock_desc">Stock (High → Low)</option>
+            <option value="price_desc">Price (High → Low)</option>
+            <option value="rack_asc">Rack / Box (A → Z)</option>
+          </select>
+        </div>
       </div>
 
       {/* Mobile Card View (Zero Horizontal Scroll) */}
@@ -333,13 +418,29 @@ export default function ProductsPage() {
         {paginatedProducts.map((p) => (
           <div
             key={p._id}
-            onClick={() => setDetailProduct(p)}
+            onClick={() => {
+              setSelectedDetailEpcs([]);
+              setDetailProduct(p);
+            }}
             className="card p-4 space-y-3 relative cursor-pointer"
           >
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <p className="font-bold text-sm text-slate-900 truncate">{p.productName}</p>
-                {p.description && <p className="text-xs text-slate-500 line-clamp-2 mt-0.5">{p.description}</p>}
+              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                {p.image ? (
+                  <img
+                    src={p.image}
+                    alt={p.productName}
+                    className="h-11 w-11 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
+                  />
+                ) : (
+                  <div className="h-11 w-11 rounded-xl bg-[#FAF6F0] border border-slate-200 flex items-center justify-center text-[#5A010E]/60 shrink-0">
+                    <Package className="h-5 w-5" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold text-sm text-slate-900 truncate">{p.productName}</p>
+                  {p.description && <p className="text-xs text-slate-500 line-clamp-2 mt-0.5">{p.description}</p>}
+                </div>
               </div>
               <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
                 <button
@@ -355,16 +456,6 @@ export default function ProductsPage() {
                   <>
                     <div className="fixed inset-0 z-10" onClick={() => setOpenActionId(null)} />
                     <div className="absolute right-0 top-9 z-20 w-36 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg text-left">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOpenActionId(null);
-                          setQrProduct(p);
-                        }}
-                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#5A010E] hover:bg-[#F2E6D4]/40"
-                      >
-                        <QrCode className="h-3.5 w-3.5" /> Tag & QR
-                      </button>
                       <button
                         type="button"
                         onClick={() => {
@@ -410,13 +501,16 @@ export default function ProductsPage() {
                 </span>
               </div>
               <div>
-                <span className="text-[10px] uppercase text-slate-400 block">Stock</span>
+                <span className="text-[10px] uppercase text-slate-400 block">Stock / Sold / Returned</span>
                 <span
                   className={`font-semibold ${
                     p.totalQuantity <= p.lowStockThreshold ? 'text-rose-600' : 'text-slate-900'
                   }`}
                 >
                   {p.totalQuantity}
+                </span>
+                <span className="text-[11px] text-slate-500 ml-1.5">
+                  • Sold: {p.soldQuantity || 0} • Returned: {p.returnedQuantity || 0}
                 </span>
               </div>
               <div className="col-span-2">
@@ -441,50 +535,70 @@ export default function ProductsPage() {
 
       {/* Desktop Table View */}
       <div className="hidden md:block card overflow-visible">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+        <table className="w-full text-left text-[13px]">
+          <thead className="bg-slate-50 text-[11px] uppercase text-slate-500 border-b border-slate-200">
             <tr>
-              <th className="px-4 py-3">Product</th>
-              <th className="px-4 py-3">SKU</th>
-              <th className="px-4 py-3">Rack / Box</th>
-              <th className="px-4 py-3">Category</th>
-              <th className="px-4 py-3">Price</th>
-              <th className="px-4 py-3">Stock</th>
-              <th className="px-4 py-3">RFID Tags</th>
-              <th className="px-4 py-3 text-right">Actions</th>
+              <th className="px-3 py-3 whitespace-nowrap">Product</th>
+              <th className="px-2.5 py-3 whitespace-nowrap">SKU</th>
+              <th className="px-2.5 py-3 whitespace-nowrap">Rack / Box</th>
+              <th className="px-2.5 py-3 whitespace-nowrap">Category</th>
+              <th className="px-2.5 py-3 whitespace-nowrap">Price</th>
+              <th className="px-2.5 py-3 whitespace-nowrap text-center">Stock</th>
+              <th className="px-2.5 py-3 whitespace-nowrap text-center">Sold</th>
+              <th className="px-2.5 py-3 whitespace-nowrap text-center">Returned</th>
+              <th className="px-2.5 py-3 whitespace-nowrap">Tag Type</th>
+              <th className="px-2.5 py-3 whitespace-nowrap">RFID Tags</th>
+              <th className="px-3 py-3 whitespace-nowrap text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {paginatedProducts.map((p, idx) => (
               <tr
                 key={p._id}
-                onClick={() => setDetailProduct(p)}
+                onClick={() => {
+                  setSelectedDetailEpcs([]);
+                  setDetailProduct(p);
+                }}
                 className="hover:bg-slate-50 cursor-pointer"
               >
-                <td className="px-4 py-3">
-                  <p className="font-semibold text-slate-900">{p.productName}</p>
-                  {p.description && <p className="text-xs text-slate-500 truncate max-w-xs">{p.description}</p>}
+                <td className="px-3 py-3">
+                  <div className="flex items-center gap-2.5">
+                    {p.image ? (
+                      <img
+                        src={p.image}
+                        alt={p.productName}
+                        className="h-9 w-9 rounded-lg object-cover border border-slate-200 bg-white shrink-0"
+                      />
+                    ) : (
+                      <div className="h-9 w-9 rounded-lg bg-[#FAF6F0] border border-slate-200 flex items-center justify-center text-[#5A010E]/60 shrink-0">
+                        <Package className="h-4 w-4" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 whitespace-nowrap truncate max-w-[180px]">
+                        {p.productName}
+                      </p>
+                    </div>
+                  </div>
                 </td>
-                <td className="px-4 py-3 font-mono text-xs text-slate-700">{p.SKU}</td>
-                <td className="px-4 py-3 text-xs">
+                <td className="px-2.5 py-3 font-mono text-xs text-slate-700 whitespace-nowrap">{p.SKU}</td>
+                <td className="px-2.5 py-3 text-xs whitespace-nowrap">
                   {p.rackLocation ? (
-                    <span className="inline-flex items-center rounded-md bg-[#F2E6D4]/70 px-2 py-0.5 font-medium text-[#5A010E]">
+                    <span className="inline-flex items-center rounded-md bg-[#F2E6D4]/70 px-2 py-0.5 font-medium text-[#5A010E] whitespace-nowrap">
                       {p.rackLocation}
                     </span>
                   ) : (
                     <span className="text-slate-400">—</span>
                   )}
                 </td>
-                <td className="px-4 py-3 text-slate-600">
+                <td className="px-2.5 py-3 text-xs text-slate-600 whitespace-nowrap">
                   {p.categoryId?.categoryName || '—'}
-                  {p.subCategoryId?.categoryName && (
-                    <span className="block text-[11px] text-slate-400">› {p.subCategoryId.categoryName}</span>
-                  )}
+                  {p.subCategoryId?.categoryName ? ` › ${p.subCategoryId.categoryName}` : ''}
                 </td>
-                <td className="px-4 py-3 text-slate-700">
-                  ₹{Number(p.sellingPrice || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                <td className="px-2.5 py-3 text-slate-700 whitespace-nowrap">
+                  ₹{Number(p.sellingPrice || 0).toLocaleString('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-2.5 py-3 text-center whitespace-nowrap">
                   <span
                     className={`font-semibold ${
                       p.totalQuantity <= p.lowStockThreshold ? 'text-rose-600' : 'text-slate-900'
@@ -493,16 +607,23 @@ export default function ProductsPage() {
                     {p.totalQuantity}
                   </span>
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-2.5 py-3 text-center font-medium text-slate-700 whitespace-nowrap">{p.soldQuantity || 0}</td>
+                <td className="px-2.5 py-3 text-center font-medium text-slate-700 whitespace-nowrap">{p.returnedQuantity || 0}</td>
+                <td className="px-2.5 py-3 text-xs text-slate-600 whitespace-nowrap">
+                  <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-700 whitespace-nowrap">
+                    {p.tagType || p.activeTags?.[0]?.tagType || 'Passive UHF'}
+                  </span>
+                </td>
+                <td className="px-2.5 py-3 whitespace-nowrap">
                   {p.activeTags?.length > 0 ? (
-                    <span className="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+                    <span className="inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-medium text-emerald-700 whitespace-nowrap">
                       {p.activeTags.length} Active
                     </span>
                   ) : (
                     <StatusBadge status="untagged" />
                   )}
                 </td>
-                <td className="px-4 py-3 text-right relative" onClick={(e) => e.stopPropagation()}>
+                <td className="px-3 py-3 text-right relative whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                   <button
                     type="button"
                     onClick={() => setOpenActionId((prev) => (prev === p._id ? null : p._id))}
@@ -524,16 +645,6 @@ export default function ProductsPage() {
                           idx >= paginatedProducts.length - 2 && paginatedProducts.length > 2 ? 'bottom-11' : 'top-11'
                         }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOpenActionId(null);
-                            setQrProduct(p);
-                          }}
-                          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#5A010E] hover:bg-[#F2E6D4]/40"
-                        >
-                          <QrCode className="h-3.5 w-3.5" /> Tag & QR
-                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -562,7 +673,7 @@ export default function ProductsPage() {
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+                <td colSpan={10} className="px-4 py-8 text-center text-slate-500">
                   No products found.
                 </td>
               </tr>
@@ -583,11 +694,21 @@ export default function ProductsPage() {
       {showProdModal &&
         createPortal(
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6">
-            <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl max-h-[88vh] overflow-y-auto">
-            <h2 className="text-lg font-bold text-slate-900 mb-4">
-              {editingId ? 'Edit Product' : 'Add New Product'}
-            </h2>
-            <form onSubmit={handleSaveProduct} className="space-y-3">
+            <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
+              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+                <h2 className="text-lg font-bold text-slate-900">
+                  {editingId ? 'Edit Product' : 'Add New Product'}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowProdModal(false)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <form onSubmit={handleSaveProduct} className="flex-1 flex flex-col min-h-0">
+                <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-medium text-slate-700">Product Name *</label>
@@ -669,20 +790,36 @@ export default function ProductsPage() {
                     <option value="">{prodForm.categoryId ? '-- Optional Sub-Category --' : '-- Select Category First --'}</option>
                     {subCategoriesForSelected.map((sc) => (
                       <option key={sc._id} value={sc._id}>
-                        {sc.categoryName}
+                        {getCategoryPath(sc)}
                       </option>
                     ))}
                   </select>
                 </div>
               </div>
-              <div>
-                <label className="text-xs font-medium text-slate-700">Rack / Box Location</label>
-                <input
-                  placeholder="e.g., Rack A-1 / Box-04"
-                  className="input-field mt-1"
-                  value={prodForm.rackLocation}
-                  onChange={(e) => setProdForm({ ...prodForm, rackLocation: e.target.value })}
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-medium text-slate-700">Rack / Box Location</label>
+                  <input
+                    placeholder="e.g., Rack A-1 / Box-04"
+                    className="input-field mt-1"
+                    value={prodForm.rackLocation}
+                    onChange={(e) => setProdForm({ ...prodForm, rackLocation: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-700">Tag Type</label>
+                  <select
+                    className="input-field mt-1"
+                    value={prodForm.tagType}
+                    onChange={(e) => setProdForm({ ...prodForm, tagType: e.target.value })}
+                  >
+                    <option value="Passive UHF">Passive UHF</option>
+                    <option value="HF">HF</option>
+                    <option value="LF">LF</option>
+                    <option value="Active">Active</option>
+                    <option value="Semi-passive">Semi-passive</option>
+                  </select>
+                </div>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
@@ -740,16 +877,60 @@ export default function ProductsPage() {
                   />
                 </div>
               </div>
-              <div>
-                <label className="text-xs font-medium text-slate-700">Description</label>
-                <textarea
-                  rows={2}
-                  className="input-field mt-1"
-                  value={prodForm.description}
-                  onChange={(e) => setProdForm({ ...prodForm, description: e.target.value })}
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+                <div>
+                  <label className="text-xs font-medium text-slate-700">Product Image</label>
+                  <div className="mt-1 flex items-center gap-2.5">
+                    {prodForm.image ? (
+                      <div className="relative h-11 w-11 rounded-xl border border-slate-200 overflow-hidden bg-slate-50 shrink-0">
+                        <img src={prodForm.image} alt="Product" className="h-full w-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => setProdForm({ ...prodForm, image: '' })}
+                          className="absolute top-0.5 right-0.5 rounded-full bg-white/90 p-0.5 text-rose-600 shadow hover:bg-white"
+                          title="Remove image"
+                        >
+                          <X className="h-2.5 w-2.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="h-11 w-11 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-slate-400 shrink-0">
+                        <ImagePlus className="h-4 w-4" />
+                      </div>
+                    )}
+                    <label className="flex-1 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors truncate">
+                      <span>{prodForm.image ? 'Change Image' : 'Upload Image (PNG/JPG)'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          try {
+                            const dataUrl = await fileToCompressedProductImage(file);
+                            setProdForm((prev) => ({ ...prev, image: dataUrl }));
+                          } catch (err) {
+                            setError(err.message);
+                          }
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-700">Description</label>
+                  <input
+                    placeholder="Optional short description..."
+                    className="input-field mt-1"
+                    value={prodForm.description}
+                    onChange={(e) => setProdForm({ ...prodForm, description: e.target.value })}
+                  />
+                </div>
               </div>
-              <div className="flex justify-end gap-2 pt-3">
+                </div>
+              <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/70 flex justify-end gap-2 shrink-0">
                 <button type="button" onClick={() => setShowProdModal(false)} className="btn-secondary">
                   Cancel
                 </button>
@@ -767,13 +948,15 @@ export default function ProductsPage() {
       {showCatModal &&
         createPortal(
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6">
-            <div className="bg-white rounded-2xl max-w-sm w-full p-5 sm:p-6 shadow-2xl space-y-4">
-              <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+            <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5 max-h-[88vh] flex flex-col">
+              <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1">
                 <button
                   type="button"
                   onClick={() => {
+                    setEditingCategory(null);
+                    setCatMainParentId('');
                     setCatModalMode('category');
-                    setCatForm((prev) => ({ ...prev, parentCategoryId: '' }));
+                    setCatForm({ categoryName: '', description: '', parentCategoryId: '' });
                   }}
                   className={`rounded-lg py-2 text-xs font-semibold transition-all ${
                     catModalMode === 'category'
@@ -785,7 +968,12 @@ export default function ProductsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setCatModalMode('subcategory')}
+                  onClick={() => {
+                    setEditingCategory(null);
+                    setCatMainParentId('');
+                    setCatModalMode('subcategory');
+                    setCatForm({ categoryName: '', description: '', parentCategoryId: '' });
+                  }}
                   className={`rounded-lg py-2 text-xs font-semibold transition-all ${
                     catModalMode === 'subcategory'
                       ? 'bg-[#5A010E] text-[#F2E6D4] shadow-xs'
@@ -794,59 +982,222 @@ export default function ProductsPage() {
                 >
                   Sub-Category
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingCategory(null);
+                    setCatModalMode('manage');
+                  }}
+                  className={`rounded-lg py-2 text-xs font-semibold transition-all ${
+                    catModalMode === 'manage'
+                      ? 'bg-[#5A010E] text-[#F2E6D4] shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Manage ({categories.length})
+                </button>
               </div>
 
-              <h2 className="text-lg font-bold text-slate-900">
-                {catModalMode === 'category' ? 'Create Category' : 'Create Sub-Category'}
-              </h2>
-
-              <form onSubmit={handleCreateCategory} className="space-y-3">
-                {catModalMode === 'subcategory' && (
-                  <div>
-                    <label className="text-xs font-medium text-slate-700">Parent Category *</label>
-                    <select
-                      required
-                      className="input-field mt-1"
-                      value={catForm.parentCategoryId}
-                      onChange={(e) => setCatForm({ ...catForm, parentCategoryId: e.target.value })}
-                    >
-                      <option value="">-- Select Main Category --</option>
-                      {mainCategories.map((c) => (
-                        <option key={c._id} value={c._id}>
-                          {c.categoryName}
-                        </option>
-                      ))}
-                    </select>
+              {catModalMode === 'manage' ? (
+                <div className="space-y-3 flex-1 flex flex-col min-h-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-lg font-bold text-slate-900">Manage Categories</h2>
+                    <span className="rounded-full bg-[#F2E6D4] px-2.5 py-0.5 text-xs font-bold text-[#5A010E]">
+                      {categories.length} Total
+                    </span>
                   </div>
-                )}
-                <div>
-                  <label className="text-xs font-medium text-slate-700">
-                    {catModalMode === 'category' ? 'Category Name *' : 'Sub-Category Name *'}
-                  </label>
-                  <input
-                    required
-                    className="input-field mt-1"
-                    value={catForm.categoryName}
-                    onChange={(e) => setCatForm({ ...catForm, categoryName: e.target.value })}
-                  />
+                  <div className="relative shrink-0">
+                    <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      placeholder="Search category or sub-category..."
+                      value={catManageSearch}
+                      onChange={(e) => setCatManageSearch(e.target.value)}
+                      className="input-field pl-9"
+                    />
+                  </div>
+                  <div className="flex-1 max-h-[46vh] overflow-y-auto space-y-2 pr-1">
+                    {categories
+                      .filter((c) => {
+                        const q = catManageSearch.trim().toLowerCase();
+                        return !q || getCategoryPath(c).toLowerCase().includes(q);
+                      })
+                      .map((c) => {
+                      const parentName = c.parentCategoryId?.categoryName;
+                      return (
+                        <div
+                          key={c._id}
+                          className="rounded-xl border border-slate-200/80 bg-[#FAF6F0]/50 px-3.5 py-2.5 flex items-center justify-between gap-3 hover:border-[#5A010E]/25 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-slate-900 truncate">
+                              {getCategoryPath(c)}
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {parentName ? `Inside ${parentName}` : 'Main Category'} •{' '}
+                              {c.productCount || 0} product(s)
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => openAddSubCategory(c)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#5A010E]/20 bg-white px-2 py-1 text-[11px] font-semibold text-[#5A010E] hover:bg-[#F2E6D4]/50"
+                              title={`Add Sub-Category inside ${c.categoryName}`}
+                            >
+                              <Plus className="h-3 w-3" /> Sub
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditCategory(c)}
+                              className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100"
+                              title="Edit"
+                            >
+                              <Edit2 className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCategory(c)}
+                              className="rounded-lg border border-rose-200 bg-white p-1.5 text-rose-600 hover:bg-rose-50"
+                              title="Delete"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {categories.length === 0 && (
+                      <p className="py-6 text-center text-xs text-slate-500">No categories created yet.</p>
+                    )}
+                  </div>
+                  <div className="flex justify-end pt-2 border-t border-slate-100 shrink-0">
+                    <button type="button" onClick={() => setShowCatModal(false)} className="btn-secondary">
+                      Close
+                    </button>
+                  </div>
                 </div>
-                <div>
-                  <label className="text-xs font-medium text-slate-700">Description</label>
-                  <input
-                    className="input-field mt-1"
-                    value={catForm.description}
-                    onChange={(e) => setCatForm({ ...catForm, description: e.target.value })}
-                  />
-                </div>
-                <div className="flex justify-end gap-2 pt-2">
-                  <button type="button" onClick={() => setShowCatModal(false)} className="btn-secondary">
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn-primary">
-                    {catModalMode === 'category' ? 'Create Category' : 'Create Sub-Category'}
-                  </button>
-                </div>
-              </form>
+              ) : (
+                <>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    {editingCategory
+                      ? catModalMode === 'category'
+                        ? 'Edit Category'
+                        : 'Edit Sub-Category'
+                      : catModalMode === 'category'
+                      ? 'Create Category'
+                      : 'Create Sub-Category'}
+                  </h2>
+
+                  <form onSubmit={handleSaveCategory} className="space-y-4">
+                    {catModalMode === 'subcategory' && (
+                      <>
+                        <div>
+                          <label className="text-xs font-medium text-slate-700">Main Category *</label>
+                          <select
+                            required
+                            className="input-field mt-1"
+                            value={catMainParentId}
+                            onChange={(e) => {
+                              const nextMainId = e.target.value;
+                              setCatMainParentId(nextMainId);
+                              setCatForm((prev) => ({ ...prev, parentCategoryId: nextMainId }));
+                            }}
+                          >
+                            <option value="">-- Select Main Category --</option>
+                            {mainCategories
+                              .filter((c) => !editingCategory || c._id !== editingCategory._id)
+                              .map((c) => (
+                                <option key={c._id} value={c._id}>
+                                  {c.categoryName}
+                                </option>
+                              ))}
+                          </select>
+                        </div>
+                        {catMainParentId &&
+                          categories.some(
+                            (c) =>
+                              isDescendantOf(c, catMainParentId) &&
+                              (!editingCategory || c._id !== editingCategory._id)
+                          ) && (
+                            <div>
+                              <label className="text-xs font-medium text-slate-700">
+                                Inside Sub-Category (Optional)
+                              </label>
+                              <select
+                                className="input-field mt-1"
+                                value={
+                                  catForm.parentCategoryId === catMainParentId
+                                    ? ''
+                                    : catForm.parentCategoryId
+                                }
+                                onChange={(e) =>
+                                  setCatForm((prev) => ({
+                                    ...prev,
+                                    parentCategoryId: e.target.value || catMainParentId,
+                                  }))
+                                }
+                              >
+                                <option value="">-- Directly under Main Category --</option>
+                                {categories
+                                  .filter(
+                                    (c) =>
+                                      isDescendantOf(c, catMainParentId) &&
+                                      (!editingCategory || c._id !== editingCategory._id)
+                                  )
+                                  .map((c) => (
+                                    <option key={c._id} value={c._id}>
+                                      {getCategoryPath(c)}
+                                    </option>
+                                  ))}
+                              </select>
+                            </div>
+                          )}
+                      </>
+                    )}
+                    <div>
+                      <label className="text-xs font-medium text-slate-700">
+                        {catModalMode === 'category' ? 'Category Name *' : 'Sub-Category Name *'}
+                      </label>
+                      <input
+                        required
+                        placeholder={catModalMode === 'category' ? 'e.g., Sarees, Kurtis, Electronics...' : 'e.g., Banarasi Silk, Cotton...'}
+                        className="input-field mt-1.5"
+                        value={catForm.categoryName}
+                        onChange={(e) => setCatForm({ ...catForm, categoryName: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-slate-700">Description</label>
+                      <input
+                        placeholder="Optional short note..."
+                        className="input-field mt-1.5"
+                        value={catForm.description}
+                        onChange={(e) => setCatForm({ ...catForm, description: e.target.value })}
+                      />
+                    </div>
+                    <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingCategory(null);
+                          setShowCatModal(false);
+                        }}
+                        className="btn-secondary"
+                      >
+                        Cancel
+                      </button>
+                      <button type="submit" className="btn-primary">
+                        {editingCategory
+                          ? 'Save Changes'
+                          : catModalMode === 'category'
+                          ? 'Create Category'
+                          : 'Create Sub-Category'}
+                      </button>
+                    </div>
+                  </form>
+                </>
+              )}
             </div>
           </div>,
         document.body
@@ -875,25 +1226,51 @@ export default function ProductsPage() {
                     {qrProduct.rackLocation ? ` • ${qrProduct.rackLocation}` : ''}
                   </p>
                 </div>
-                <span className="inline-flex items-center rounded-full bg-[#F2E6D4] px-3 py-1 text-xs font-bold text-[#5A010E] shrink-0">
-                  {qrProduct.activeTags?.length || 0} {qrProduct.activeTags?.length === 1 ? 'Label' : 'Labels'}
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <select
+                    value={labelSize}
+                    onChange={(e) => setLabelSize(e.target.value)}
+                    className="input-field py-1.5 px-2.5 text-xs w-auto"
+                    title="Tag Size"
+                  >
+                    <option value="50x25mm">50×25mm Standard</option>
+                    <option value="75x50mm">75×50mm Medium</option>
+                    <option value="100x50mm">100×50mm Large</option>
+                    <option value="Jewellery-Flag">Jewellery Flag</option>
+                  </select>
+                  <span className="inline-flex items-center rounded-full bg-[#F2E6D4] px-3 py-1 text-xs font-bold text-[#5A010E] shrink-0">
+                    {qrProduct.activeTags?.length || 0} {qrProduct.activeTags?.length === 1 ? 'Label' : 'Labels'}
+                  </span>
+                </div>
               </div>
 
               <div
                 className={`overflow-y-auto pr-1 ${
                   (qrProduct.activeTags?.length || 0) > 1
-                    ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'
+                    ? labelSize === '100x50mm'
+                      ? 'grid grid-cols-1 sm:grid-cols-2 gap-3'
+                      : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'
                     : 'space-y-3'
                 }`}
               >
                 {(qrProduct.activeTags?.length > 0
                   ? qrProduct.activeTags
                   : [{ _id: 'none', EPC: 'No Tag Assigned' }]
-                ).map((tag, idx, arr) => (
+                ).map((tag, idx, arr) => {
+                  const qrSize =
+                    labelSize === 'Jewellery-Flag'
+                      ? 72
+                      : labelSize === '75x50mm'
+                      ? 112
+                      : labelSize === '100x50mm'
+                      ? 128
+                      : 96;
+                  return (
                   <div
                     key={tag._id || idx}
-                    className="rounded-xl border border-dashed border-[#5A010E]/30 bg-[#FAF6F0] p-3.5 flex flex-col items-center text-center gap-2.5"
+                    className={`rounded-xl border border-dashed border-[#5A010E]/30 bg-[#FAF6F0] flex flex-col items-center text-center gap-2.5 ${
+                      labelSize === 'Jewellery-Flag' ? 'p-2.5' : labelSize === '100x50mm' ? 'p-5' : 'p-3.5'
+                    }`}
                   >
                     <div className="w-full flex items-center justify-between text-[10px]">
                       {arr.length > 1 ? (
@@ -902,7 +1279,7 @@ export default function ProductsPage() {
                         </span>
                       ) : (
                         <span className="rounded-full bg-[#5A010E] px-2 py-0.5 font-bold text-[#F5C542]">
-                          RFID + QR
+                          {labelSize}
                         </span>
                       )}
                       <span className="font-bold text-slate-900 text-xs">
@@ -919,7 +1296,7 @@ export default function ProductsPage() {
                           rack: qrProduct.rackLocation || '',
                           price: qrProduct.sellingPrice || 0,
                         })}
-                        size={96}
+                        size={qrSize}
                       />
                     </div>
 
@@ -933,7 +1310,8 @@ export default function ProductsPage() {
                       </p>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
@@ -949,48 +1327,215 @@ export default function ProductsPage() {
           document.body
         )}
 
-      <DetailModal
-        open={Boolean(detailProduct)}
-        title={detailProduct?.productName}
-        subtitle={detailProduct ? `SKU: ${detailProduct.SKU}` : ''}
-        onClose={() => setDetailProduct(null)}
-        fields={
-          detailProduct
-            ? [
-                { label: 'Product Name', value: detailProduct.productName },
-                { label: 'SKU', value: detailProduct.SKU, mono: true },
-                {
-                  label: 'Category',
-                  value: `${detailProduct.categoryId?.categoryName || 'Uncategorized'}${
-                    detailProduct.subCategoryId?.categoryName ? ` › ${detailProduct.subCategoryId.categoryName}` : ''
-                  }`,
-                },
-                { label: 'Rack / Box Location', value: detailProduct.rackLocation || 'Not assigned' },
-                {
-                  label: 'Cost Price',
-                  value: `₹${Number(detailProduct.costPrice || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-                },
-                {
-                  label: 'Selling Price',
-                  value: `₹${Number(detailProduct.sellingPrice || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-                },
-                {
-                  label: 'Available Stock',
-                  value: `${detailProduct.totalQuantity} units (Min: ${detailProduct.lowStockThreshold})`,
-                },
-                {
-                  label: 'Active RFID Tags',
-                  value:
-                    detailProduct.activeTags?.length > 0
-                      ? detailProduct.activeTags.map((t) => t.EPC).join(', ')
-                      : 'No active tags',
-                  mono: true,
-                },
-                { label: 'Description', value: detailProduct.description || '—', fullWidth: true },
-              ]
-            : []
-        }
-      />
+      {/* Product Details & Individual Piece Tags Modal */}
+      {detailProduct &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6"
+            onClick={() => setDetailProduct(null)}
+          >
+            <div
+              className="bg-white rounded-2xl max-w-3xl w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  {detailProduct.image ? (
+                    <img
+                      src={detailProduct.image}
+                      alt={detailProduct.productName}
+                      className="h-12 w-12 rounded-xl object-cover border border-slate-200 shrink-0"
+                    />
+                  ) : (
+                    <div className="h-12 w-12 rounded-xl bg-[#FAF6F0] border border-slate-200 flex items-center justify-center text-[#5A010E]/60 shrink-0">
+                      <Package className="h-5 w-5" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <h2 className="text-lg font-bold text-slate-900 truncate">{detailProduct.productName}</h2>
+                    <p className="text-xs font-mono text-slate-500">
+                      SKU: {detailProduct.SKU}
+                      {detailProduct.rackLocation ? ` • ${detailProduct.rackLocation}` : ''}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailProduct(null)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                  <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
+                    <span className="text-[10px] uppercase text-slate-400 block">Category</span>
+                    <span className="font-semibold text-slate-800">
+                      {detailProduct.categoryId?.categoryName || 'Uncategorized'}
+                      {detailProduct.subCategoryId?.categoryName ? ` › ${detailProduct.subCategoryId.categoryName}` : ''}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
+                    <span className="text-[10px] uppercase text-slate-400 block">Selling Price</span>
+                    <span className="font-bold text-[#5A010E]">
+                      ₹{Number(detailProduct.sellingPrice || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
+                    <span className="text-[10px] uppercase text-slate-400 block">Stock / Sold / Returned</span>
+                    <span className="font-semibold text-slate-800 block">
+                      {detailProduct.totalQuantity} units (Min: {detailProduct.lowStockThreshold})
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      Sold: {detailProduct.soldQuantity || 0} • Returned: {detailProduct.returnedQuantity || 0}
+                    </span>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
+                    <span className="text-[10px] uppercase text-slate-400 block">Tag Type</span>
+                    <span className="font-semibold text-slate-800">
+                      {detailProduct.tagType || detailProduct.activeTags?.[0]?.tagType || 'Passive UHF'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Individual Piece Rows + Print Controls */}
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                    <div className="flex items-center gap-2.5">
+                      {(detailProduct.activeTags?.length || 0) > 0 && (
+                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={
+                              detailProduct.activeTags.length > 0 &&
+                              selectedDetailEpcs.length === detailProduct.activeTags.length
+                            }
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedDetailEpcs(detailProduct.activeTags.map((t) => t.EPC));
+                              } else {
+                                setSelectedDetailEpcs([]);
+                              }
+                            }}
+                            className="rounded border-slate-300 text-[#5A010E]"
+                          />
+                          Select All ({detailProduct.activeTags.length})
+                        </label>
+                      )}
+                    </div>
+                    {(detailProduct.activeTags?.length || 0) > 0 && (
+                      <div className="flex items-center gap-2">
+                        {selectedDetailEpcs.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setQrProduct({
+                                ...detailProduct,
+                                activeTags: detailProduct.activeTags.filter((t) =>
+                                  selectedDetailEpcs.includes(t.EPC)
+                                ),
+                              })
+                            }
+                            className="btn-secondary py-1.5 px-3 text-xs"
+                          >
+                            <Printer className="h-3.5 w-3.5" /> Print Selected ({selectedDetailEpcs.length})
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setQrProduct(detailProduct)}
+                          className="btn-primary py-1.5 px-3 text-xs"
+                        >
+                          <Printer className="h-3.5 w-3.5" /> Print All ({detailProduct.activeTags.length})
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-2">
+                    {(detailProduct.activeTags || []).map((tag, idx) => {
+                      const isChecked = selectedDetailEpcs.includes(tag.EPC);
+                      return (
+                        <div
+                          key={tag._id || tag.EPC}
+                          className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 transition-colors ${
+                            isChecked
+                              ? 'bg-[#FAF6F0] border-[#5A010E]/30'
+                              : 'bg-slate-50/60 border-slate-200/80 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setSelectedDetailEpcs((prev) => [...prev, tag.EPC]);
+                                } else {
+                                  setSelectedDetailEpcs((prev) => prev.filter((epc) => epc !== tag.EPC));
+                                }
+                              }}
+                              className="rounded border-slate-300 text-[#5A010E] shrink-0"
+                            />
+                            <span className="inline-flex h-6 px-2 items-center justify-center rounded-md bg-[#F2E6D4] text-[11px] font-bold text-[#5A010E] shrink-0">
+                              #{idx + 1}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-semibold text-slate-900 truncate">
+                                {detailProduct.productName} •{' '}
+                                <span className="text-slate-500 font-normal">{detailProduct.SKU}</span>
+                              </p>
+                              <p className="text-[11px] text-slate-500">
+                                ₹{Number(detailProduct.sellingPrice || 0).toLocaleString('en-IN')}
+                                {detailProduct.rackLocation ? ` • ${detailProduct.rackLocation}` : ''}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2.5 shrink-0 w-full sm:w-auto justify-between sm:justify-end">
+                            <span className="font-mono text-xs font-semibold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1">
+                              {tag.EPC}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setQrProduct({
+                                  ...detailProduct,
+                                  activeTags: [tag],
+                                })
+                              }
+                              className="btn-secondary py-1 px-2.5 text-xs shrink-0"
+                              title="Print this tag"
+                            >
+                              <Printer className="h-3.5 w-3.5" /> Print
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {(detailProduct.activeTags?.length || 0) === 0 && (
+                      <div className="rounded-xl border border-dashed border-slate-200 py-6 text-center text-xs text-slate-500">
+                        No active RFID tags assigned to this product yet.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/70 flex justify-end shrink-0">
+                <button type="button" onClick={() => setDetailProduct(null)} className="btn-secondary">
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

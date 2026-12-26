@@ -15,6 +15,7 @@ import {
   Package,
   Truck,
   CheckCircle2,
+  X,
 } from 'lucide-react';
 
 const STORE_CATALOG = [
@@ -170,7 +171,21 @@ const STORE_CATALOG = [
   },
 ];
 
-const CATEGORIES = ['All', 'RFID Tags', 'RFID Printers', 'RFID Scanners', 'Accessories'];
+const CATEGORIES = [
+  'All',
+  'RFID Tags',
+  'UHF Hang Tags',
+  'Thermal Sticker Labels',
+  'Jewellery Tags',
+  'Wash Care / Fabric Tags',
+  'Metal / Hard Tags',
+  'HF / NFC Tags',
+  'RFID Printers',
+  'RFID Scanners',
+  'Ribbons & Consumables',
+  'Tagging Guns & Fasteners',
+  'Accessories',
+];
 
 const CATEGORY_ICON = {
   'RFID Tags': Tags,
@@ -183,6 +198,9 @@ export default function StorePage() {
   const [activeTab, setActiveTab] = useState('shop');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [search, setSearch] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [storeProducts, setStoreProducts] = useState(STORE_CATALOG);
+  const [storeCategories, setStoreCategories] = useState(CATEGORIES);
   const [cart, setCart] = useState([]);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -197,9 +215,10 @@ export default function StorePage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [settingsRes, ordersRes] = await Promise.all([
+      const [settingsRes, ordersRes, prodRes] = await Promise.all([
         api.get('/client/settings'),
         api.get('/store/orders'),
+        api.get('/store/products'),
       ]);
       const client = settingsRes.data?.client;
       if (client) {
@@ -210,6 +229,17 @@ export default function StorePage() {
         }));
       }
       setOrders(ordersRes.data?.orders || []);
+      if (Array.isArray(prodRes.data?.products) && prodRes.data.products.length > 0) {
+        setStoreProducts(
+          prodRes.data.products.map((p) => ({
+            ...p,
+            id: p._id,
+          }))
+        );
+      }
+      if (Array.isArray(prodRes.data?.categories) && prodRes.data.categories.length > 0) {
+        setStoreCategories(['All', ...prodRes.data.categories.map((c) => c.name)]);
+      }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load store data');
     } finally {
@@ -271,6 +301,7 @@ export default function StorePage() {
 
       setCart([]);
       setDeliveryForm((prev) => ({ ...prev, notes: '' }));
+      window.dispatchEvent(new Event('viztags-store-orders-updated'));
       await loadData();
 
       Swal.fire({
@@ -286,7 +317,7 @@ export default function StorePage() {
     }
   };
 
-  const filteredCatalog = STORE_CATALOG.filter((item) => {
+  const filteredCatalog = storeProducts.filter((item) => {
     const matchesCat = categoryFilter === 'All' || item.category === categoryFilter;
     const q = search.trim().toLowerCase();
     const matchesSearch =
@@ -329,35 +360,60 @@ export default function StorePage() {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left / Full: Product Catalog */}
           <div className={`${cart.length > 0 ? 'lg:col-span-8' : 'lg:col-span-12'} space-y-5`}>
-            <div className="card p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
-              <div className="relative flex-1 max-w-md">
-                <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Search RFID tags, printers, scanners, ribbons..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="input-field pl-9"
-                />
-              </div>
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0 flex-nowrap sm:flex-wrap">
-                {CATEGORIES.map((cat) => {
-                  const selected = categoryFilter === cat;
-                  return (
+            <div className="card p-3.5 sm:p-4 flex flex-col gap-3">
+              <div className="flex items-start gap-2.5">
+                {searchOpen || search ? (
+                  <div className="relative w-full sm:w-80 shrink-0">
+                    <Search className="h-4 w-4 text-[#5A010E] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      autoFocus
+                      placeholder="Search RFID tags, printers, scanners..."
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      className="input-field pl-9 pr-9"
+                    />
                     <button
-                      key={cat}
                       type="button"
-                      onClick={() => setCategoryFilter(cat)}
-                      className={`rounded-full border px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                        selected
-                          ? 'bg-[#5A010E] border-[#5A010E] text-[#F2E6D4]'
-                          : 'bg-white border-slate-200 text-slate-700 hover:bg-[#FAF6F0]'
-                      }`}
+                      onClick={() => {
+                        setSearch('');
+                        setSearchOpen(false);
+                      }}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                      title="Close search"
                     >
-                      {cat}
+                      <X className="h-4 w-4" />
                     </button>
-                  );
-                })}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setSearchOpen(true)}
+                    className="h-10 w-10 shrink-0 rounded-xl border border-[#5A010E]/20 bg-[#FAF6F0] text-[#5A010E] hover:bg-[#5A010E] hover:text-[#F2E6D4] flex items-center justify-center transition-colors shadow-2xs"
+                    title="Search products"
+                  >
+                    <Search className="h-5 w-5" />
+                  </button>
+                )}
+                <div className="flex-1 flex items-center gap-2 overflow-x-auto pb-1 flex-nowrap sm:flex-wrap">
+                  {storeCategories.map((cat) => {
+                    const selected = categoryFilter === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setCategoryFilter(cat)}
+                        className={`rounded-full border px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                          selected
+                            ? 'bg-[#5A010E] border-[#5A010E] text-[#F2E6D4]'
+                            : 'bg-white border-slate-200 text-slate-700 hover:bg-[#FAF6F0]'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
@@ -561,61 +617,81 @@ export default function StorePage() {
         </div>
       ) : (
         /* My Orders Tab */
-        <div className="space-y-3">
+        <div className="space-y-4">
           {orders.map((ord) => (
-            <div key={ord._id} className="card p-4 sm:p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                <div className="flex items-center gap-2.5">
-                  <span className="font-mono text-sm font-bold text-[#5A010E]">{ord.orderNumber}</span>
+            <div key={ord._id} className="card overflow-hidden border border-slate-200/90 shadow-xs">
+              {/* Top Order Header Strip */}
+              <div className="bg-[#FAF6F0]/85 px-4 sm:px-5 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-sm font-bold text-[#5A010E] bg-white px-2.5 py-0.5 rounded-lg border border-[#5A010E]/15">
+                    {ord.orderNumber}
+                  </span>
                   <StatusBadge status={ord.status} />
                   <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
                     {ord.paymentMethod}
                   </span>
                 </div>
-                <span className="text-xs text-slate-500">
+                <span className="text-xs font-medium text-slate-500">
                   {new Date(ord.createdAt).toLocaleString()}
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                {ord.items.map((it, idx) => {
-                  const catalogMatch =
-                    STORE_CATALOG.find((c) => c.id === it.itemId) ||
-                    STORE_CATALOG.find((c) => c.name === it.name);
-                  return (
-                    <div
-                      key={idx}
-                      className="rounded-xl bg-[#FAF6F0]/60 border border-slate-200/80 p-3 flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <p className="font-semibold text-sm text-slate-900 truncate">{it.name}</p>
-                        <p className="text-[11px] text-slate-500">
-                          {it.category} • Qty: {it.quantity}
-                        </p>
+              {/* Order Items Grid */}
+              <div className="p-4 sm:p-5 bg-white space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 text-xs">
+                  {ord.items.map((it, idx) => {
+                    const catalogMatch =
+                      STORE_CATALOG.find((c) => c.id === it.itemId) ||
+                      STORE_CATALOG.find((c) => c.name === it.name);
+                    return (
+                      <div
+                        key={idx}
+                        className="rounded-xl bg-[#FAFAF9] border border-slate-200/80 p-3 flex items-center justify-between gap-3 hover:border-[#5A010E]/25 transition-colors"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <p className="font-semibold text-[13px] text-slate-900 leading-snug line-clamp-2">
+                            {it.name}
+                          </p>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="rounded-md bg-[#F2E6D4]/70 px-2 py-0.5 text-[10px] font-semibold text-[#5A010E]">
+                              {it.category}
+                            </span>
+                            <span className="text-[11px] font-medium text-slate-500">
+                              Qty: {it.quantity}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <span className="font-bold text-sm text-[#5A010E] text-right">
+                            ₹{Number(it.subtotal || 0).toLocaleString('en-IN')}
+                          </span>
+                          {catalogMatch?.image && (
+                            <img
+                              src={catalogMatch.image}
+                              alt={it.name}
+                              className="h-16 w-16 rounded-xl object-cover border border-slate-200 bg-white shadow-2xs shrink-0"
+                            />
+                          )}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span className="font-bold text-sm text-[#5A010E] text-right">
-                          ₹{Number(it.subtotal || 0).toLocaleString('en-IN')}
-                        </span>
-                        {catalogMatch?.image && (
-                          <img
-                            src={catalogMatch.image}
-                            alt={it.name}
-                            className="h-20 w-20 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
-                          />
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+
+                {ord.adminNote && (
+                  <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 px-3.5 py-2 text-xs text-amber-900">
+                    <strong>Update Note:</strong> {ord.adminNote}
+                  </div>
+                )}
               </div>
 
-              <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-slate-500 truncate">
-                  Delivery: <strong className="text-slate-700">{ord.deliveryAddress}</strong>
+              {/* Bottom Summary Footer */}
+              <div className="bg-slate-50/80 px-4 sm:px-5 py-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-slate-600 truncate">
+                  Delivery: <strong className="text-slate-800">{ord.deliveryAddress}</strong>
                   {ord.phone ? ` • ${ord.phone}` : ''}
                 </span>
-                <span className="text-sm font-bold text-[#5A010E]">
+                <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#5A010E] px-3 py-1 text-xs font-bold text-[#F2E6D4] shadow-2xs">
                   Total: ₹{Number(ord.totalAmount || 0).toLocaleString('en-IN')}
                 </span>
               </div>

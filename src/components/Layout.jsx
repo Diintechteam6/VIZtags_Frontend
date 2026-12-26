@@ -25,6 +25,7 @@ import {
   Receipt,
   HelpCircle,
   Store,
+  ShoppingBag,
 } from 'lucide-react';
 
 export default function Layout({ children }) {
@@ -36,6 +37,7 @@ export default function Layout({ children }) {
   const [expandedClientId, setExpandedClientId] = useState(null);
   const [adminClients, setAdminClients] = useState(() => user?.assignedClients || []);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [storeOrdersCount, setStoreOrdersCount] = useState(0);
 
   const notifRoute =
     user?.role === 'superadmin'
@@ -64,11 +66,25 @@ export default function Layout({ children }) {
     const fetchUnread = async () => {
       try {
         if (user.role === 'superadmin') {
-          const { data } = await api.get('/superadmin/notifications');
-          if (active) setUnreadCount((data.inbox || []).filter((n) => !n.isRead).length);
+          const [notifRes, ordersRes] = await Promise.all([
+            api.get('/superadmin/notifications'),
+            api.get('/superadmin/store-orders'),
+          ]);
+          if (active) {
+            setUnreadCount((notifRes.data.inbox || []).filter((n) => !n.isRead).length);
+            setStoreOrdersCount(
+              (ordersRes.data.orders || []).filter((o) => o.status === 'pending' || o.status === 'accepted').length
+            );
+          }
         } else if (user.role === 'admin') {
-          const { data } = await api.get('/admin/notifications');
-          if (active) setUnreadCount((data.inbox || []).filter((n) => !n.isRead).length);
+          const [notifRes, ordersRes] = await Promise.all([
+            api.get('/admin/notifications'),
+            api.get('/admin/store-orders'),
+          ]);
+          if (active) {
+            setUnreadCount((notifRes.data.inbox || []).filter((n) => !n.isRead).length);
+            setStoreOrdersCount((ordersRes.data.orders || []).filter((o) => o.status === 'pending').length);
+          }
         } else if (user.role === 'client') {
           const { data } = await api.get('/notifications');
           if (active) {
@@ -90,10 +106,12 @@ export default function Layout({ children }) {
     fetchUnread();
     const timer = setInterval(fetchUnread, 30000);
     window.addEventListener('viztags-notifications-updated', fetchUnread);
+    window.addEventListener('viztags-store-orders-updated', fetchUnread);
     return () => {
       active = false;
       clearInterval(timer);
       window.removeEventListener('viztags-notifications-updated', fetchUnread);
+      window.removeEventListener('viztags-store-orders-updated', fetchUnread);
     };
   }, [user?.role, user?._id, location.pathname]);
 
@@ -134,11 +152,13 @@ export default function Layout({ children }) {
       { to: '/superadmin', label: 'Dashboard', icon: LayoutDashboard },
       { to: '/superadmin/admins', label: 'Admin', icon: Users },
       { to: '/superadmin/clients', label: 'Client', icon: Building2 },
+      { to: '/superadmin/orders', label: 'Orders', icon: Store },
       { to: '/superadmin/notifications', label: 'Notifications', icon: Bell },
     ],
     admin: [
       { to: '/admin', label: 'Dashboard', icon: LayoutDashboard },
       { to: '/admin/clients', label: 'Clients', icon: Building2 },
+      { to: '/admin/orders', label: 'Orders', icon: ShoppingBag },
       { to: '/admin/notifications', label: 'Notifications', icon: Bell },
       { divider: true, label: 'Client Operations' },
     ],
@@ -299,6 +319,14 @@ export default function Layout({ children }) {
                       }`}
                   >
                     {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
+                {item.to.endsWith('/orders') && storeOrdersCount > 0 && (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${active ? 'bg-[#5A010E] text-[#F5C542]' : 'bg-rose-600 text-white'
+                      }`}
+                  >
+                    {storeOrdersCount > 99 ? '99+' : storeOrdersCount}
                   </span>
                 )}
               </Link>

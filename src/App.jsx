@@ -13,9 +13,11 @@ import SuperAdminClients from './pages/superadmin/SuperAdminClients';
 import SuperAdminAdmins from './pages/superadmin/SuperAdminAdmins';
 import SuperAdminSettings from './pages/superadmin/SuperAdminSettings';
 import SuperAdminNotifications from './pages/superadmin/SuperAdminNotifications';
+import SuperAdminStoreOrders from './pages/superadmin/SuperAdminStoreOrders';
 import AdminLoginPage from './pages/admin/AdminLoginPage';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import AdminClients from './pages/admin/AdminClients';
+import AdminStoreOrders from './pages/admin/AdminStoreOrders';
 import AdminNotifications from './pages/admin/AdminNotifications';
 import AdminSettings from './pages/admin/AdminSettings';
 import ClientLoginPage from './pages/client/ClientLoginPage';
@@ -45,7 +47,7 @@ function ProtectedRoute({ children, allowedRoles, loginPath = '/login' }) {
 export default function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<LoginPage />} />
@@ -58,6 +60,7 @@ export default function App() {
           <Route path="/superadmin/clients" element={<ProtectedRoute allowedRoles={['superadmin']} loginPath="/superadmin/login"><SuperAdminClients /></ProtectedRoute>} />
           <Route path="/superadmin/admins" element={<ProtectedRoute allowedRoles={['superadmin']} loginPath="/superadmin/login"><SuperAdminAdmins /></ProtectedRoute>} />
           <Route path="/superadmin/notifications" element={<ProtectedRoute allowedRoles={['superadmin']} loginPath="/superadmin/login"><SuperAdminNotifications /></ProtectedRoute>} />
+          <Route path="/superadmin/orders" element={<ProtectedRoute allowedRoles={['superadmin']} loginPath="/superadmin/login"><SuperAdminStoreOrders /></ProtectedRoute>} />
           <Route path="/superadmin/settings" element={<ProtectedRoute allowedRoles={['superadmin']} loginPath="/superadmin/login"><SuperAdminSettings /></ProtectedRoute>} />
           <Route path="/superadmin/profile" element={<ProtectedRoute allowedRoles={['superadmin']} loginPath="/superadmin/login"><ProfilePage /></ProtectedRoute>} />
 
@@ -65,6 +68,7 @@ export default function App() {
           <Route path="/admin" element={<ProtectedRoute allowedRoles={['admin']} loginPath="/admin/login"><AdminDashboard /></ProtectedRoute>} />
           <Route path="/admin/clients" element={<ProtectedRoute allowedRoles={['admin']} loginPath="/admin/login"><AdminClients /></ProtectedRoute>} />
           <Route path="/admin/notifications" element={<ProtectedRoute allowedRoles={['admin']} loginPath="/admin/login"><AdminNotifications /></ProtectedRoute>} />
+          <Route path="/admin/orders" element={<ProtectedRoute allowedRoles={['admin']} loginPath="/admin/login"><AdminStoreOrders /></ProtectedRoute>} />
           <Route path="/admin/settings" element={<ProtectedRoute allowedRoles={['admin']} loginPath="/admin/login"><AdminSettings /></ProtectedRoute>} />
           <Route path="/admin/profile" element={<ProtectedRoute allowedRoles={['admin']} loginPath="/admin/login"><ProfilePage /></ProtectedRoute>} />
 

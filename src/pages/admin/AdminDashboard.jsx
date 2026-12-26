@@ -22,8 +22,9 @@ export default function AdminDashboard() {
 
   if (loading) return <LoadingSpinner />;
   if (error) return <ErrorAlert message={error} onClose={() => setError('')} />;
+  if (!data) return null;
 
-  const { stats, clients, recentActivity } = data;
+  const { stats = {}, clients = [], recentActivity = [] } = data;
 
   return (
     <div className="space-y-6">
