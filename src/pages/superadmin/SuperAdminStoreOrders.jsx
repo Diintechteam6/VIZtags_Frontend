@@ -39,6 +39,23 @@ const STORE_CATEGORY_OPTIONS = [
 ];
 const STORE_CATEGORIES = STORE_CATEGORY_OPTIONS.map((c) => c.name);
 
+const STORE_CATEGORY_TREE = {
+  'RFID Tags': [
+    'RFID Tags',
+    'UHF Hang Tags',
+    'Thermal Sticker Labels',
+    'Jewellery Tags',
+    'Wash Care / Fabric Tags',
+    'Metal / Hard Tags',
+    'HF / NFC Tags',
+  ],
+  'RFID Printers': ['RFID Printers'],
+  'RFID Scanners': ['RFID Scanners'],
+  Accessories: ['Ribbons & Consumables', 'Tagging Guns & Fasteners', 'Accessories'],
+};
+
+const MAIN_CATEGORIES = ['All', ...Object.keys(STORE_CATEGORY_TREE)];
+
 function fileToCompressedStoreImage(file) {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith('image/')) {
@@ -81,8 +98,8 @@ export default function SuperAdminStoreOrders() {
 
   // Store Catalog state
   const [catSearch, setCatSearch] = useState('');
-  const [catSearchOpen, setCatSearchOpen] = useState(false);
   const [catFilter, setCatFilter] = useState('All');
+  const [subCatFilter, setSubCatFilter] = useState('All');
   const [showProdModal, setShowProdModal] = useState(false);
   const [catDropdownOpen, setCatDropdownOpen] = useState(false);
   const [editingProd, setEditingProd] = useState(null);
@@ -285,15 +302,29 @@ export default function SuperAdminStoreOrders() {
     return matchesStatus && matchesSearch;
   });
 
+  const allCatNames = storeCategories.map((c) => c.name);
+  const subCatOptions =
+    catFilter === 'All'
+      ? ['All', ...allCatNames]
+      : [
+          'All',
+          ...(STORE_CATEGORY_TREE[catFilter] || [catFilter]).filter((sub) =>
+            allCatNames.includes(sub)
+          ),
+        ];
+
   const filteredCatalog = storeProducts.filter((p) => {
-    const matchesCat = catFilter === 'All' || p.category === catFilter;
+    const allowedCats =
+      catFilter === 'All' ? null : STORE_CATEGORY_TREE[catFilter] || [catFilter];
+    const matchesCat = !allowedCats || allowedCats.includes(p.category);
+    const matchesSubCat = subCatFilter === 'All' || p.category === subCatFilter;
     const q = catSearch.trim().toLowerCase();
     const matchesQ =
       !q ||
       (p.name || '').toLowerCase().includes(q) ||
       (p.category || '').toLowerCase().includes(q) ||
       (p.specs || '').toLowerCase().includes(q);
-    return matchesCat && matchesQ;
+    return matchesCat && matchesSubCat && matchesQ;
   });
 
   const pendingCount = orders.filter((o) => o.status === 'pending').length;
@@ -507,55 +538,59 @@ export default function SuperAdminStoreOrders() {
       ) : (
         /* Store Catalog CRUD Tab */
         <div className="space-y-4">
-          <div className="card p-3.5 sm:p-4 flex items-start gap-2.5">
-            {catSearchOpen || catSearch ? (
-              <div className="relative w-full sm:w-80 shrink-0">
-                <Search className="h-4 w-4 text-[#5A010E] absolute left-3 top-1/2 -translate-y-1/2" />
+          <div className="card p-3 sm:px-4 sm:py-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              {/* Left: Search Bar */}
+              <div className="relative flex-1 max-w-md">
+                <Search className="h-4 w-4 text-[#5A010E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
-                  autoFocus
-                  placeholder="Search store catalog..."
+                  placeholder="Search RFID tags, printers, scanners..."
                   value={catSearch}
                   onChange={(e) => setCatSearch(e.target.value)}
-                  className="input-field pl-9 pr-9"
+                  className="input-field h-10 pl-9 pr-9 w-full"
                 />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCatSearch('');
-                    setCatSearchOpen(false);
-                  }}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                  title="Close search"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+                {catSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setCatSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    title="Clear search"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
               </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setCatSearchOpen(true)}
-                className="h-10 w-10 shrink-0 rounded-xl border border-[#5A010E]/20 bg-[#FAF6F0] text-[#5A010E] hover:bg-[#5A010E] hover:text-[#F2E6D4] flex items-center justify-center transition-colors shadow-2xs"
-                title="Search store catalog"
-              >
-                <Search className="h-5 w-5" />
-              </button>
-            )}
-            <div className="flex-1 flex items-center gap-2 overflow-x-auto pb-1 flex-nowrap sm:flex-wrap">
-              {['All', ...storeCategories.map((c) => c.name)].map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setCatFilter(cat)}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                    catFilter === cat
-                      ? 'bg-[#5A010E] border-[#5A010E] text-[#F2E6D4]'
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-[#FAF6F0]'
-                  }`}
+
+              {/* Right: Category & Sub-Category Filters */}
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <select
+                  value={catFilter}
+                  onChange={(e) => {
+                    setCatFilter(e.target.value);
+                    setSubCatFilter('All');
+                  }}
+                  className="input-field h-10 w-auto min-w-[165px] bg-white text-xs sm:text-sm font-medium text-slate-700"
                 >
-                  {cat}
-                </button>
-              ))}
+                  {MAIN_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat === 'All' ? 'All Categories' : cat}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={subCatFilter}
+                  onChange={(e) => setSubCatFilter(e.target.value)}
+                  className="input-field h-10 w-auto min-w-[185px] bg-white text-xs sm:text-sm font-medium text-slate-700"
+                >
+                  {subCatOptions.map((sub) => (
+                    <option key={sub} value={sub}>
+                      {sub === 'All' ? 'All Sub-Categories' : sub}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 
