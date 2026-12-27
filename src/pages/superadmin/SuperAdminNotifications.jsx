@@ -71,7 +71,7 @@ export default function SuperAdminNotifications() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Notifications & Requests</h1>
+        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Notifications</h1>
       </div>
 
       <ErrorAlert message={error} onClose={() => setError('')} />

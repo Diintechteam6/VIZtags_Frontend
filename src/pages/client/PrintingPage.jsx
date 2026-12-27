@@ -182,7 +182,7 @@ export default function PrintingPage() {
     <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">RFID Sticker Printing & Encoding</h1>
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">RFID Printing</h1>
           <p className="text-xs sm:text-sm text-slate-500">
           </p>
         </div>

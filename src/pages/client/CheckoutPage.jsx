@@ -21,6 +21,7 @@ export default function CheckoutPage() {
   const [discount, setDiscount] = useState(0);
   const [gstPercent, setGstPercent] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+  const [showBillModal, setShowBillModal] = useState(false);
   const [receiptModal, setReceiptModal] = useState(null);
 
   const loadData = async () => {
@@ -148,6 +149,7 @@ export default function CheckoutPage() {
       setCustomerName('');
       setCustomerPhone('');
       setDiscount(0);
+      setShowBillModal(false);
       setReceiptModal(data.invoice);
       loadData();
     } catch (err) {
@@ -163,7 +165,7 @@ export default function CheckoutPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">RFID Checkout &amp; Billing</h1>
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Billing</h1>
         </div>
         <Link to="/client/invoices" className="btn-secondary text-xs sm:text-sm">
           <History className="h-4 w-4" /> Bill History
@@ -172,248 +174,285 @@ export default function CheckoutPage() {
 
       <ErrorAlert message={error} onClose={() => setError('')} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
-        {/* Left: RFID Counter Scanner */}
-        <div className="lg:col-span-7 card p-4 sm:p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
-            <div className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
-              <h2 className="text-base font-bold text-slate-900">Scan RFID Tags for Billing</h2>
-            </div>
-            <div className="flex items-center gap-2">
-              <label htmlFor="checkout-scanner-select" className="text-xs font-semibold text-slate-500 whitespace-nowrap">
-                Scanner:
-              </label>
-              <select
-                id="checkout-scanner-select"
-                className="input-field w-full sm:w-auto py-1.5 text-xs font-medium"
-                value={selectedReader}
-                onChange={(e) => setSelectedReader(e.target.value)}
-              >
-                {readers.length > 0 ? (
-                  readers.map((r) => (
-                    <option key={r._id} value={r._id}>
-                      {r.readerName} ({r.readerType} • {r.connectionType})
-                    </option>
-                  ))
-                ) : (
-                  <option value="">No Registered Readers</option>
-                )}
-              </select>
-            </div>
+      {/* Full-Width RFID Counter Scanner */}
+      <div className="card p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
+            <h2 className="text-base font-bold text-slate-900">Scan RFID Tags for Billing</h2>
           </div>
-
-          <form onSubmit={handleScanSubmit} className="flex flex-col sm:flex-row gap-2">
-            <div className="relative flex-1">
-              <ScanLine className="h-4 w-4 text-[#5A010E] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                autoFocus
-                placeholder="Scan or paste RFID Tag EPC(s) (comma/space separated)..."
-                value={epcInput}
-                onChange={(e) => setEpcInput(e.target.value)}
-                className="input-field pl-9 font-mono uppercase"
-              />
-            </div>
-            <button type="submit" className="btn-primary shrink-0">
-              <Radio className="h-4 w-4" /> Scan Tag
-            </button>
-          </form>
-
-          {/* Scanned Tags Feed */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-700">
-                Scanned Tags ({scannedTags.length})
-              </span>
-              {scannedTags.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setScannedTags([])}
-                  className="text-rose-600 hover:underline font-medium"
-                >
-                  Clear All
-                </button>
+          <div className="flex items-center gap-2">
+            <label htmlFor="checkout-scanner-select" className="text-xs font-semibold text-slate-500 whitespace-nowrap">
+              Scanner:
+            </label>
+            <select
+              id="checkout-scanner-select"
+              className="input-field w-full sm:w-auto py-1.5 text-xs font-medium"
+              value={selectedReader}
+              onChange={(e) => setSelectedReader(e.target.value)}
+            >
+              {readers.length > 0 ? (
+                readers.map((r) => (
+                  <option key={r._id} value={r._id}>
+                    {r.readerName} ({r.readerType} • {r.connectionType})
+                  </option>
+                ))
+              ) : (
+                <option value="">No Registered Readers</option>
               )}
-            </div>
-            {scannedTags.length > 0 ? (
-              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                {scannedTags.map((t) => (
-                  <div
-                    key={t.EPC}
-                    className="flex items-center justify-between gap-2 rounded-xl bg-emerald-50/70 border border-emerald-200 px-3 py-2 text-xs"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-slate-900 truncate">{t.productId.productName}</p>
-                      <p className="font-mono text-[10px] text-slate-500 truncate">{t.EPC}</p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-bold text-[#5A010E]">
-                        ₹{Number(t.productId.sellingPrice || 0).toLocaleString('en-IN')}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => removeScannedTag(t.EPC)}
-                        className="rounded-lg p-1 text-slate-400 hover:bg-white hover:text-rose-600"
-                        title="Remove scanned tag"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="rounded-xl border border-dashed border-slate-200 py-5 text-center text-xs text-slate-400">
-                Point your RFID reader at the items to scan and add them to the bill.
-              </div>
-            )}
+            </select>
           </div>
         </div>
 
-        {/* Right: Current Bill / Cart */}
-        <div className="lg:col-span-5 card p-4 sm:p-5 flex flex-col justify-between space-y-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <ShoppingCart className="h-4 w-4 text-[#5A010E]" /> Current Bill
-              </h2>
-              <span className="text-xs font-semibold text-[#5A010E] bg-[#F2E6D4] px-2.5 py-0.5 rounded-full">
-                {scannedTags.length} tag(s)
-              </span>
-            </div>
+        <form onSubmit={handleScanSubmit} className="flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1">
+            <ScanLine className="h-4 w-4 text-[#5A010E] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              autoFocus
+              placeholder="Scan or paste RFID Tag EPC(s) (comma/space separated)..."
+              value={epcInput}
+              onChange={(e) => setEpcInput(e.target.value)}
+              className="input-field pl-9 font-mono uppercase"
+            />
+          </div>
+          <button type="submit" className="btn-primary shrink-0">
+            <Radio className="h-4 w-4" /> Scan Tag
+          </button>
+        </form>
 
-            {groupedItems.length > 0 ? (
-              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                {groupedItems.map((item) => (
-                  <div
-                    key={item.productId}
-                    className="rounded-xl bg-slate-50 border border-slate-100 p-2.5 flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-slate-900 truncate">{item.productName}</p>
-                      <p className="text-[11px] text-slate-500">
-                        ₹{item.unitPrice.toLocaleString('en-IN')} × {item.quantity} tag(s) ={' '}
-                        <strong className="text-slate-800">
-                          ₹{(item.unitPrice * item.quantity).toLocaleString('en-IN')}
-                        </strong>
-                      </p>
-                    </div>
+        {/* Scanned Tags Feed */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-slate-700">
+              Scanned Tags ({scannedTags.length})
+            </span>
+            {scannedTags.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setScannedTags([])}
+                className="text-rose-600 hover:underline font-medium"
+              >
+                Clear All
+              </button>
+            )}
+          </div>
+          {scannedTags.length > 0 ? (
+            <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+              {scannedTags.map((t) => (
+                <div
+                  key={t.EPC}
+                  className="flex items-center justify-between gap-2 rounded-xl bg-emerald-50/70 border border-emerald-200 px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-slate-900 truncate">{t.productId.productName}</p>
+                    <p className="font-mono text-[10px] text-slate-500 truncate">{t.EPC}</p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-bold text-[#5A010E]">
+                      ₹{Number(t.productId.sellingPrice || 0).toLocaleString('en-IN')}
+                    </span>
                     <button
                       type="button"
-                      onClick={() =>
-                        setScannedTags((prev) => prev.filter((t) => t.productId._id !== item.productId))
-                      }
-                      className="h-7 w-7 rounded-lg text-rose-600 hover:bg-rose-50 flex items-center justify-center shrink-0"
-                      title="Remove item"
+                      onClick={() => removeScannedTag(t.EPC)}
+                      className="rounded-lg p-1 text-slate-400 hover:bg-white hover:text-rose-600"
+                      title="Remove scanned tag"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <X className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                ))}
-              </div>
-            ) : (
-              <div className="py-8 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">
-                Scan 1 or multiple RFID tags to auto-fill the bill.
-              </div>
-            )}
-
-            <form onSubmit={handleCheckout} className="space-y-3 pt-2 border-t border-slate-100">
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="text-[11px] font-medium text-slate-700">Customer Name</label>
-                  <input
-                    placeholder="Walk-in Customer"
-                    className="input-field mt-1"
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                  />
                 </div>
-                <div>
-                  <label className="text-[11px] font-medium text-slate-700">Phone (optional)</label>
-                  <input
-                    placeholder="Mobile number"
-                    className="input-field mt-1"
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="text-[11px] font-medium text-slate-700">Payment</label>
-                  <select
-                    className="input-field mt-1"
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value)}
-                  >
-                    <option>Cash</option>
-                    <option>UPI</option>
-                    <option>Card</option>
-                    <option>Other</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-[11px] font-medium text-slate-700">Discount (₹)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    className="input-field mt-1"
-                    value={discount}
-                    onChange={(e) => setDiscount(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-medium text-slate-700">GST %</label>
-                  <select
-                    className="input-field mt-1"
-                    value={gstPercent}
-                    onChange={(e) => setGstPercent(Number(e.target.value))}
-                  >
-                    <option value={0}>0%</option>
-                    <option value={5}>5%</option>
-                    <option value={12}>12%</option>
-                    <option value={18}>18%</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="rounded-xl bg-[#FAF6F0] border border-[#5A010E]/15 p-3 space-y-1 text-xs">
-                <div className="flex justify-between text-slate-600">
-                  <span>Subtotal</span>
-                  <span>₹{subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                </div>
-                {cleanDiscount > 0 && (
-                  <div className="flex justify-between text-emerald-700">
-                    <span>Discount</span>
-                    <span>-₹{cleanDiscount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                  </div>
-                )}
-                {gstAmount > 0 && (
-                  <div className="flex justify-between text-slate-600">
-                    <span>GST ({gstPercent}%)</span>
-                    <span>₹{gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                  </div>
-                )}
-                <div className="flex justify-between text-sm font-extrabold text-[#5A010E] pt-1.5 border-t border-[#5A010E]/15">
-                  <span>Grand Total</span>
-                  <span>₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={submitting || groupedItems.length === 0}
-                className="btn-primary w-full justify-center py-2.5"
-              >
-                <Receipt className="h-4 w-4" />
-                {submitting ? 'Generating Bill...' : 'Complete Billing & Print'}
-              </button>
-            </form>
-          </div>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-400">
+              Point your RFID reader at the items to scan and add them to the bill.
+            </div>
+          )}
         </div>
+
+        {/* Proceed to Billing Action Bar (visible once at least 1 tag is scanned) */}
+        {scannedTags.length > 0 && (
+          <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-xs text-slate-500">
+                {scannedTags.length} tag(s) scanned • {groupedItems.length} product(s)
+              </p>
+              <p className="text-xl font-bold text-[#5A010E]">
+                Subtotal: ₹{subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowBillModal(true)}
+              className="btn-primary py-2.5 px-6 justify-center text-sm"
+            >
+              <ShoppingCart className="h-4 w-4" /> Proceed to Billing
+            </button>
+          </div>
+        )}
       </div>
+
+      {/* Current Bill Modal (opens only when user clicks Proceed to Billing) */}
+      {showBillModal &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 backdrop-blur-[2px] p-4"
+            onClick={() => setShowBillModal(false)}
+          >
+            <div
+              className="bg-white rounded-2xl border border-[#5A010E]/15 max-w-lg w-full p-5 shadow-2xl max-h-[90vh] overflow-y-auto space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <ShoppingCart className="h-4 w-4 text-[#5A010E]" />
+                  <h2 className="text-base font-bold text-slate-900">Current Bill</h2>
+                  <span className="text-xs font-semibold text-[#5A010E] bg-[#F2E6D4] px-2.5 py-0.5 rounded-full">
+                    {scannedTags.length} tag(s)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowBillModal(false)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {groupedItems.length > 0 ? (
+                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                  {groupedItems.map((item) => (
+                    <div
+                      key={item.productId}
+                      className="rounded-xl bg-slate-50 border border-slate-100 p-2.5 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-slate-900 truncate">{item.productName}</p>
+                        <p className="text-[11px] text-slate-500">
+                          ₹{item.unitPrice.toLocaleString('en-IN')} × {item.quantity} tag(s) ={' '}
+                          <strong className="text-slate-800">
+                            ₹{(item.unitPrice * item.quantity).toLocaleString('en-IN')}
+                          </strong>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setScannedTags((prev) => prev.filter((t) => t.productId._id !== item.productId))
+                        }
+                        className="h-7 w-7 rounded-lg text-rose-600 hover:bg-rose-50 flex items-center justify-center shrink-0"
+                        title="Remove item"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="py-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">
+                  No tags in bill. Scan RFID tags first.
+                </div>
+              )}
+
+              <form onSubmit={handleCheckout} className="space-y-3 pt-2 border-t border-slate-100">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[11px] font-medium text-slate-700">Customer Name</label>
+                    <input
+                      placeholder="Walk-in Customer"
+                      className="input-field mt-1"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-medium text-slate-700">Phone (optional)</label>
+                    <input
+                      placeholder="Mobile number"
+                      className="input-field mt-1"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="text-[11px] font-medium text-slate-700">Payment</label>
+                    <select
+                      className="input-field mt-1"
+                      value={paymentMethod}
+                      onChange={(e) => setPaymentMethod(e.target.value)}
+                    >
+                      <option>Cash</option>
+                      <option>UPI</option>
+                      <option>Card</option>
+                      <option>Other</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-medium text-slate-700">Discount (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      className="input-field mt-1"
+                      value={discount}
+                      onChange={(e) => setDiscount(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-medium text-slate-700">GST %</label>
+                    <select
+                      className="input-field mt-1"
+                      value={gstPercent}
+                      onChange={(e) => setGstPercent(Number(e.target.value))}
+                    >
+                      <option value={0}>0%</option>
+                      <option value={5}>5%</option>
+                      <option value={12}>12%</option>
+                      <option value={18}>18%</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-[#FAF6F0] border border-[#5A010E]/15 p-3 space-y-1 text-xs">
+                  <div className="flex justify-between text-slate-600">
+                    <span>Subtotal</span>
+                    <span>₹{subtotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                  </div>
+                  {cleanDiscount > 0 && (
+                    <div className="flex justify-between text-emerald-700">
+                      <span>Discount</span>
+                      <span>-₹{cleanDiscount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                    </div>
+                  )}
+                  {gstAmount > 0 && (
+                    <div className="flex justify-between text-slate-600">
+                      <span>GST ({gstPercent}%)</span>
+                      <span>₹{gstAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-sm font-extrabold text-[#5A010E] pt-1.5 border-t border-[#5A010E]/15">
+                    <span>Grand Total</span>
+                    <span>₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting || groupedItems.length === 0}
+                  className="btn-primary w-full justify-center py-2.5"
+                >
+                  <Receipt className="h-4 w-4" />
+                  {submitting ? 'Generating Bill...' : 'Complete Billing & Print'}
+                </button>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
 
       {/* Printable Invoice Receipt Modal */}
       {receiptModal &&

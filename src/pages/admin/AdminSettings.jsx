@@ -16,7 +16,7 @@ export default function AdminSettings() {
   return (
     <div className="space-y-6 max-w-4xl">
       <div>
-        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Admin Settings</h1>
+        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Settings</h1>
       </div>
 
       <div className="card p-6 space-y-4">

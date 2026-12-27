@@ -27,6 +27,7 @@ import RfidTagsPage from './pages/client/RfidTagsPage';
 import PrintingPage from './pages/client/PrintingPage';
 import ScanningPage from './pages/client/ScanningPage';
 import InventoryPage from './pages/client/InventoryPage';
+import AuditPage from './pages/client/AuditPage';
 import ReportsPage from './pages/client/ReportsPage';
 import CheckoutPage from './pages/client/CheckoutPage';
 import InvoicesPage from './pages/client/InvoicesPage';
@@ -79,6 +80,7 @@ export default function App() {
           <Route path="/client/printing" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><PrintingPage /></ProtectedRoute>} />
           <Route path="/client/scanning" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ScanningPage /></ProtectedRoute>} />
           <Route path="/client/inventory" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><InventoryPage /></ProtectedRoute>} />
+          <Route path="/client/audit" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><AuditPage /></ProtectedRoute>} />
           <Route path="/client/checkout" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><CheckoutPage /></ProtectedRoute>} />
           <Route path="/client/invoices" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><InvoicesPage /></ProtectedRoute>} />
           <Route path="/client/reports" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ReportsPage /></ProtectedRoute>} />

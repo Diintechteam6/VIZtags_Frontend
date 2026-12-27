@@ -30,7 +30,7 @@ export default function AdminDashboard() {
     <div className="space-y-6">
       <div>
         <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight sm:whitespace-nowrap">
-          Admin Operations Dashboard
+          Dashboard
         </h1>
       </div>
 

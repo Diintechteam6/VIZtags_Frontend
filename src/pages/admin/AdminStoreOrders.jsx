@@ -43,7 +43,7 @@ export default function AdminStoreOrders() {
       if (!res.isConfirmed) return;
       adminNote = res.value || '';
     } else {
-      const label = nextStatus === 'accepted' ? 'Accept' : 'Mark Completed';
+      const label = nextStatus === 'accepted' ? 'Accept' : 'Mark Delivered';
       const res = await Swal.fire({
         title: `${label} Order ${order.orderNumber}?`,
         text: `${order.businessName || order.clientId?.businessName} — ₹${Number(order.totalAmount || 0).toLocaleString('en-IN')} (COD)`,
@@ -90,7 +90,7 @@ export default function AdminStoreOrders() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Area Store Orders</h1>
+        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Orders</h1>
       </div>
 
       <ErrorAlert message={error} onClose={() => setError('')} />
@@ -99,7 +99,7 @@ export default function AdminStoreOrders() {
         <StatCard title="Total Orders" value={orders.length} icon={ShoppingBag} color="oxblood" />
         <StatCard title="Pending" value={pendingCount} icon={Clock} color="amber" />
         <StatCard title="Accepted" value={acceptedCount} icon={CheckCircle2} color="indigo" />
-        <StatCard title="Completed" value={completedCount} icon={PackageCheck} color="emerald" />
+        <StatCard title="Delivered" value={completedCount} icon={PackageCheck} color="emerald" />
       </div>
 
       <div className="card p-3.5 sm:p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
@@ -121,7 +121,7 @@ export default function AdminStoreOrders() {
           <option value="all">All Status ({orders.length})</option>
           <option value="pending">Pending ({pendingCount})</option>
           <option value="accepted">Accepted ({acceptedCount})</option>
-          <option value="completed">Completed ({completedCount})</option>
+          <option value="completed">Delivered ({completedCount})</option>
           <option value="rejected">Rejected</option>
         </select>
       </div>
@@ -132,7 +132,7 @@ export default function AdminStoreOrders() {
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-bold text-[#5A010E]">{ord.orderNumber}</span>
-                <StatusBadge status={ord.status} />
+                <StatusBadge status={ord.status === 'completed' ? 'delivered' : ord.status} />
                 <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
                   {ord.paymentMethod}
                 </span>
@@ -225,7 +225,7 @@ export default function AdminStoreOrders() {
                 )}
                 {ord.status === 'accepted' && (
                   <span className="text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-full px-2.5 py-0.5">
-                    Accepted • Super Admin will mark Completed on delivery
+                    Accepted • Super Admin will mark Delivered on delivery
                   </span>
                 )}
               </div>

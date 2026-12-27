@@ -4,7 +4,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal, Pagination } from '../../components/Common';
 import { confirmAction } from '../../utils/confirmDialog';
-import { Plus, Search, FolderPlus, Edit2, QrCode, Printer, SlidersHorizontal, Trash2, ImagePlus, X, Package } from 'lucide-react';
+import { Plus, Search, FolderPlus, Edit2, QrCode, Printer, SlidersHorizontal, Trash2, ImagePlus, X, Package, Eye } from 'lucide-react';
 
 function fileToCompressedProductImage(file) {
   return new Promise((resolve, reject) => {
@@ -337,7 +337,7 @@ export default function ProductsPage() {
     <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Products & Categories</h1>
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Products</h1>
           <p className="text-xs sm:text-sm text-slate-500"></p>
         </div>
         <div className="flex items-center gap-2">
@@ -430,11 +430,11 @@ export default function ProductsPage() {
                   <img
                     src={p.image}
                     alt={p.productName}
-                    className="h-11 w-11 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
+                    className="h-20 w-20 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
                   />
                 ) : (
-                  <div className="h-11 w-11 rounded-xl bg-[#FAF6F0] border border-slate-200 flex items-center justify-center text-[#5A010E]/60 shrink-0">
-                    <Package className="h-5 w-5" />
+                  <div className="h-20 w-20 rounded-xl bg-[#FAF6F0] border border-slate-200 flex items-center justify-center text-[#5A010E]/60 shrink-0">
+                    <Package className="h-8 w-8" />
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
@@ -561,17 +561,17 @@ export default function ProductsPage() {
                 }}
                 className="hover:bg-slate-50 cursor-pointer"
               >
-                <td className="px-3 py-3">
-                  <div className="flex items-center gap-2.5">
+                <td className="px-3 py-2.5">
+                  <div className="flex items-center gap-3">
                     {p.image ? (
                       <img
                         src={p.image}
                         alt={p.productName}
-                        className="h-9 w-9 rounded-lg object-cover border border-slate-200 bg-white shrink-0"
+                        className="h-[72px] w-[72px] rounded-xl object-cover border border-slate-200 bg-white shrink-0"
                       />
                     ) : (
-                      <div className="h-9 w-9 rounded-lg bg-[#FAF6F0] border border-slate-200 flex items-center justify-center text-[#5A010E]/60 shrink-0">
-                        <Package className="h-4 w-4" />
+                      <div className="h-[72px] w-[72px] rounded-xl bg-[#FAF6F0] border border-slate-200 flex items-center justify-center text-[#5A010E]/60 shrink-0">
+                        <Package className="h-7 w-7" />
                       </div>
                     )}
                     <div className="min-w-0">
@@ -1428,31 +1428,27 @@ export default function ProductsPage() {
                       )}
                     </div>
                     {(detailProduct.activeTags?.length || 0) > 0 && (
-                      <div className="flex items-center gap-2">
-                        {selectedDetailEpcs.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setQrProduct({
-                                ...detailProduct,
-                                activeTags: detailProduct.activeTags.filter((t) =>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const tagsToPrint =
+                            selectedDetailEpcs.length > 0
+                              ? detailProduct.activeTags.filter((t) =>
                                   selectedDetailEpcs.includes(t.EPC)
-                                ),
-                              })
-                            }
-                            className="btn-secondary py-1.5 px-3 text-xs"
-                          >
-                            <Printer className="h-3.5 w-3.5" /> Print Selected ({selectedDetailEpcs.length})
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setQrProduct(detailProduct)}
-                          className="btn-primary py-1.5 px-3 text-xs"
-                        >
-                          <Printer className="h-3.5 w-3.5" /> Print All ({detailProduct.activeTags.length})
-                        </button>
-                      </div>
+                                )
+                              : detailProduct.activeTags;
+                          setQrProduct({
+                            ...detailProduct,
+                            activeTags: tagsToPrint,
+                          });
+                        }}
+                        className="btn-primary py-1.5 px-3.5 text-xs"
+                      >
+                        <Printer className="h-3.5 w-3.5" />{' '}
+                        {selectedDetailEpcs.length > 0
+                          ? `Print (${selectedDetailEpcs.length})`
+                          : `Print (${detailProduct.activeTags.length})`}
+                      </button>
                     )}
                   </div>
 
@@ -1509,9 +1505,9 @@ export default function ProductsPage() {
                                 })
                               }
                               className="btn-secondary py-1 px-2.5 text-xs shrink-0"
-                              title="Print this tag"
+                              title="Print Preview"
                             >
-                              <Printer className="h-3.5 w-3.5" /> Print
+                              <Eye className="h-3.5 w-3.5" /> Print Preview
                             </button>
                           </div>
                         </div>

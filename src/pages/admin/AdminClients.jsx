@@ -180,7 +180,7 @@ export default function AdminClients() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg sm:text-2xl font-bold text-slate-900">
-            Assigned Clients {user?.city ? `(${user.city})` : ''}
+            Clients {user?.city ? `(${user.city})` : ''}
           </h1>
         </div>
         {user?.city && (

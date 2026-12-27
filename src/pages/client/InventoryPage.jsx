@@ -17,6 +17,7 @@ export default function InventoryPage() {
   const [scanningEpc, setScanningEpc] = useState(false);
   const [scannerReadyMsg, setScannerReadyMsg] = useState('');
   const [stockInPrintModal, setStockInPrintModal] = useState(null);
+  const [verifyScope, setVerifyScope] = useState('scanned'); // 'scanned' | 'all'
   const epcInputRef = useRef(null);
 
   const [opForm, setOpForm] = useState({
@@ -161,7 +162,7 @@ export default function InventoryPage() {
   const safePage = Math.min(page, totalPages);
   const paginatedHistory = filteredHistory.slice((safePage - 1) * pageSize, safePage * pageSize);
 
-  const handleVerify = async (confirmAdjustments = false) => {
+  const handleVerify = async (confirmAdjustments = false, overrideScope) => {
     if (!selectedSessionId) return;
     setError('');
     setSuccessMsg('');
@@ -169,6 +170,7 @@ export default function InventoryPage() {
       const { data } = await api.post('/inventory/verification', {
         scanSessionId: selectedSessionId,
         confirmAdjustments,
+        scope: overrideScope || verifyScope,
       });
       setVerificationResult(data);
       if (confirmAdjustments) {
@@ -185,7 +187,7 @@ export default function InventoryPage() {
   return (
     <div className="space-y-5 sm:space-y-6">
       <div>
-        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Inventory & RFID Verification</h1>
+        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Inventory & Verify</h1>
       </div>
 
       <ErrorAlert message={error} onClose={() => setError('')} />
@@ -424,13 +426,48 @@ export default function InventoryPage() {
 
         {/* Inventory Verification */}
         <div className="card p-4 sm:p-5 space-y-4">
-          <h2 className="text-base font-semibold text-slate-900">RFID Inventory Verification</h2>
-          <p className="text-xs text-slate-500">
-            Compare expected system stock against tags detected in an RFID scan session.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-2">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">RFID Inventory Verification</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Compare expected system stock against tags detected in an RFID scan session.
+              </p>
+            </div>
+            <div className="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200/80 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setVerifyScope('scanned');
+                  if (selectedSessionId && verificationResult) handleVerify(false, 'scanned');
+                }}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                  verifyScope === 'scanned'
+                    ? 'bg-[#5A010E] text-[#F2E6D4]'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Scanned Only
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setVerifyScope('all');
+                  if (selectedSessionId && verificationResult) handleVerify(false, 'all');
+                }}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                  verifyScope === 'all'
+                    ? 'bg-[#5A010E] text-[#F2E6D4]'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Full Shop
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
             <select
-              className="input-field w-full"
+              className="input-field min-w-0 flex-1 text-xs sm:text-sm truncate"
               value={selectedSessionId}
               onChange={(e) => setSelectedSessionId(e.target.value)}
             >
@@ -441,47 +478,67 @@ export default function InventoryPage() {
                   names.length > 0
                     ? ` • ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''}`
                     : '';
+                const dateShort = new Date(s.startedAt).toLocaleString('en-IN', {
+                  day: '2-digit',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                });
                 return (
                   <option key={s._id} value={s._id}>
-                    {new Date(s.startedAt).toLocaleString()} — {s.uniqueTagsCount} tag(s){prodLabel} ({s.status})
+                    {dateShort} — {s.uniqueTagsCount} tag(s){prodLabel}
                   </option>
                 );
               })}
             </select>
-            <button onClick={() => handleVerify(false)} disabled={!selectedSessionId} className="btn-primary w-full sm:w-auto justify-center shrink-0">
+            <button
+              type="button"
+              onClick={() => handleVerify(false)}
+              disabled={!selectedSessionId}
+              className="btn-primary w-full sm:w-auto justify-center shrink-0"
+            >
               <ClipboardCheck className="h-4 w-4" /> Verify
             </button>
           </div>
 
           {verificationResult && (
-            <div className="space-y-3 pt-2 border-t border-slate-100">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
-                <div className="rounded-lg bg-slate-50 p-2">
-                  <span className="block text-slate-500">Expected</span>
-                  <span className="text-base font-bold">{verificationResult.summary.expectedTotal}</span>
+            <div className="space-y-3 pt-3 border-t border-slate-100">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center text-xs">
+                <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5">
+                  <span className="block text-[11px] font-medium text-slate-500">Expected</span>
+                  <span className="text-lg font-extrabold text-slate-900">
+                    {verificationResult.summary.expectedTotal}
+                  </span>
                 </div>
-                <div className="rounded-lg bg-emerald-50 p-2">
-                  <span className="block text-emerald-600">Scanned</span>
-                  <span className="text-base font-bold text-emerald-700">{verificationResult.summary.scannedTotal}</span>
+                <div className="rounded-xl bg-emerald-50/80 border border-emerald-200 p-2.5">
+                  <span className="block text-[11px] font-medium text-emerald-700">Scanned</span>
+                  <span className="text-lg font-extrabold text-emerald-700">
+                    {verificationResult.summary.scannedTotal}
+                  </span>
                 </div>
-                <div className="rounded-lg bg-rose-50 p-2">
-                  <span className="block text-rose-600">Missing</span>
-                  <span className="text-base font-bold text-rose-700">{verificationResult.summary.missingTotal}</span>
+                <div className="rounded-xl bg-rose-50/80 border border-rose-200 p-2.5">
+                  <span className="block text-[11px] font-medium text-rose-700">Missing</span>
+                  <span className="text-lg font-extrabold text-rose-700">
+                    {verificationResult.summary.missingTotal}
+                  </span>
                 </div>
-                <div className="rounded-lg bg-amber-50 p-2">
-                  <span className="block text-amber-600">Unknown</span>
-                  <span className="text-base font-bold text-amber-700">
+                <div className="rounded-xl bg-amber-50/80 border border-amber-200 p-2.5">
+                  <span className="block text-[11px] font-medium text-amber-700">Unknown</span>
+                  <span className="text-lg font-extrabold text-amber-700">
                     {verificationResult.summary.unknownTagsCount}
                   </span>
                 </div>
               </div>
 
-              <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 text-xs">
+              <div className="max-h-52 overflow-y-auto rounded-xl border border-slate-200/80 divide-y divide-slate-100 text-xs bg-white">
                 {verificationResult.comparison.map((c) => (
-                  <div key={c.productId} className="py-1.5 flex items-center justify-between">
-                    <span className="font-medium text-slate-800">{c.productName}</span>
-                    <div className="flex items-center gap-2">
-                      <span>
+                  <div key={c.productId} className="px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50/70">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 truncate">{c.productName}</p>
+                      {c.SKU && <p className="text-[10px] font-mono text-slate-400">{c.SKU}</p>}
+                    </div>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="font-mono font-semibold text-slate-700">
                         {c.scannedQuantity}/{c.expectedQuantity}
                       </span>
                       <StatusBadge status={c.status} />
@@ -493,7 +550,7 @@ export default function InventoryPage() {
               {verificationResult.comparison.some((c) => c.discrepancy !== 0) && (
                 <button
                   onClick={() => handleVerify(true)}
-                  className="btn-primary bg-amber-600 hover:bg-amber-700 w-full text-xs"
+                  className="btn-primary bg-amber-600 hover:bg-amber-700 w-full text-xs justify-center py-2.5"
                 >
                   Confirm & Apply Stock Adjustments
                 </button>

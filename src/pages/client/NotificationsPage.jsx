@@ -1,28 +1,70 @@
 import React, { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, Pagination } from '../../components/Common';
 import { confirmAction } from '../../utils/confirmDialog';
-import { Bell, CheckCheck, Send, Search, Trash2, LifeBuoy, TicketCheck } from 'lucide-react';
+import {
+  Bell,
+  CheckCheck,
+  Send,
+  Search,
+  Trash2,
+  LifeBuoy,
+  TicketCheck,
+  Plus,
+  X,
+  Inbox,
+} from 'lucide-react';
 
 const COMMON_HELP_PROBLEMS = [
   { label: 'RFID Printer Not Connecting / Print Issue', category: 'RFID Printing' },
   { label: 'RFID Scanner / Reader Not Detecting Tags', category: 'RFID Scanner' },
   { label: 'Damaged / Unreadable RFID Tag Replacement', category: 'RFID Tags' },
   { label: 'Stock Count / Verification Mismatch', category: 'Inventory & Verify' },
-  { label: 'Checkout / Billing / Invoice Issue', category: 'Checkout & History' },
+  { label: 'Billing / Invoice Issue', category: 'Billing & History' },
   { label: 'Product / Category / Stock In-Out Issue', category: 'Products & Stock' },
   { label: 'Login / Password / Shop Settings Issue', category: 'Settings' },
   { label: 'Other Issue', category: 'General Help' },
 ];
 
+const parseTicketTitle = (rawTitle = '') => {
+  let text = String(rawTitle || '').trim();
+  let ticketId = '';
+  const idMatch = text.match(/^\[([^\]]+)\]\s*/);
+  if (idMatch) {
+    ticketId = idMatch[1];
+    text = text.slice(idMatch[0].length);
+  }
+  const known = COMMON_HELP_PROBLEMS.map((p) => p.category);
+  const sepIdx = text.indexOf(' — ');
+  if (sepIdx !== -1) {
+    const maybeCat = text.slice(0, sepIdx).trim();
+    const subject = text.slice(sepIdx + 3).trim();
+    return { ticketId, category: maybeCat || 'General Help', subject };
+  }
+  const matchedCat = known.find((c) => text.toLowerCase().includes(c.toLowerCase()));
+  return {
+    ticketId,
+    category: matchedCat || 'General Help',
+    subject: text || 'Help Request',
+  };
+};
+
 export default function NotificationsPage() {
+  const location = useLocation();
   const [notifications, setNotifications] = useState([]);
   const [sentRequests, setSentRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [showTicketModal, setShowTicketModal] = useState(false);
+  const [activeTab, setActiveTab] = useState(() =>
+    location.state?.tab === 'inbox' ? 'inbox' : 'sent'
+  ); // 'sent' | 'inbox'
   const [reqForm, setReqForm] = useState({ category: '', title: '', message: '' });
+  const [complaintTypeFilter, setComplaintTypeFilter] = useState('All');
+  const [ticketSearch, setTicketSearch] = useState('');
   const [search, setSearch] = useState('');
   const [readFilter, setReadFilter] = useState('all');
   const [page, setPage] = useState(1);
@@ -52,6 +94,12 @@ export default function NotificationsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (location.state?.tab === 'inbox') {
+      setActiveTab('inbox');
+    }
+  }, [location.state]);
 
   useEffect(() => {
     loadNotifications();
@@ -84,6 +132,30 @@ export default function NotificationsPage() {
       setError(err.response?.data?.message || 'Failed to delete notification');
     }
   };
+
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+
+  const parsedTickets = sentRequests.map((r) => ({
+    ...r,
+    ...parseTicketTitle(r.title),
+  }));
+
+  const complaintCounts = COMMON_HELP_PROBLEMS.reduce((acc, p) => {
+    acc[p.category] = parsedTickets.filter((t) => t.category === p.category).length;
+    return acc;
+  }, {});
+
+  const filteredTickets = parsedTickets.filter((t) => {
+    const matchesType = complaintTypeFilter === 'All' || t.category === complaintTypeFilter;
+    const q = ticketSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      t.subject.toLowerCase().includes(q) ||
+      t.category.toLowerCase().includes(q) ||
+      (t.ticketId || '').toLowerCase().includes(q) ||
+      (t.message || '').toLowerCase().includes(q);
+    return matchesType && matchesSearch;
+  });
 
   const filteredNotifications = notifications.filter((n) => {
     const q = search.trim().toLowerCase();
@@ -123,6 +195,7 @@ export default function NotificationsPage() {
         `Help Ticket ${data.ticketId || ''} created and sent to both your City Admin and Super Admin.`
       );
       setReqForm({ category: '', title: '', message: '' });
+      setShowTicketModal(false);
       loadNotifications();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to create help ticket');
@@ -134,14 +207,46 @@ export default function NotificationsPage() {
   if (loading) return <LoadingSpinner />;
 
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-5">
+      {/* Top Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Help</h1>
         </div>
-        <button onClick={markAllRead} className="btn-secondary text-xs">
-          <CheckCheck className="h-4 w-4" /> Mark All Read
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('inbox')}
+            className={`${activeTab === 'inbox' ? 'btn-primary' : 'btn-secondary'} text-xs sm:text-sm relative`}
+          >
+            <Inbox className="h-4 w-4" /> Inbox
+            {unreadCount > 0 && (
+              <span
+                className={`ml-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                  activeTab === 'inbox' ? 'bg-[#F5C542] text-[#5A010E]' : 'bg-[#5A010E] text-[#F2E6D4]'
+                }`}
+              >
+                {unreadCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('sent')}
+            className={`${activeTab === 'sent' ? 'btn-primary' : 'btn-secondary'} text-xs sm:text-sm`}
+          >
+            <Send className="h-4 w-4" /> Sent ({parsedTickets.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowTicketModal(true)}
+            className="btn-primary text-xs sm:text-sm"
+          >
+            <Plus className="h-4 w-4" /> Create Help Ticket
+          </button>
+        </div>
       </div>
 
       <ErrorAlert message={error} onClose={() => setError('')} />
@@ -152,81 +257,87 @@ export default function NotificationsPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Create Help Ticket */}
-        <div className="card p-5 space-y-4 h-fit">
-          <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
+      {activeTab === 'sent' ? (
+        /* My Complaints / Help Tickets List */
+        <div className="card p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+          <h2 className="text-sm font-bold text-slate-800 flex items-center gap-2">
             <LifeBuoy className="h-4 w-4 text-[#5A010E]" />
-            <h2 className="text-base font-bold text-slate-900">Create Help Ticket</h2>
-          </div>
-
-          <form onSubmit={handleSendRequest} className="space-y-3.5">
-            <div>
-              <label className="text-xs font-medium text-slate-700">Select Common Problem</label>
-              <select
-                className="input-field mt-1"
-                value={reqForm.category}
-                onChange={(e) => {
-                  const selected = COMMON_HELP_PROBLEMS.find((p) => p.category === e.target.value);
-                  if (selected) {
-                    handleSelectProblem(selected);
-                  } else {
-                    setReqForm((prev) => ({ ...prev, category: '' }));
-                  }
-                }}
-              >
-                <option value="">Choose an issue...</option>
-                {COMMON_HELP_PROBLEMS.map((p) => (
-                  <option key={p.category} value={p.category}>
-                    {p.category} — {p.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="text-xs font-medium text-slate-700">Problem Subject *</label>
+            <span>
+              My Complaints {complaintTypeFilter !== 'All' ? `• ${complaintTypeFilter}` : ''} ({filteredTickets.length})
+            </span>
+          </h2>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <div className="relative w-full sm:w-64">
+              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
-                required
-                placeholder="Select problem above or type subject..."
-                className="input-field mt-1"
-                value={reqForm.title}
-                onChange={(e) => setReqForm({ ...reqForm, title: e.target.value })}
+                type="text"
+                placeholder="Search complaints or ticket ID..."
+                value={ticketSearch}
+                onChange={(e) => setTicketSearch(e.target.value)}
+                className="input-field pl-9 h-9 text-xs"
               />
             </div>
-            <div>
-              <label className="text-xs font-medium text-slate-700">Description *</label>
-              <textarea
-                required
-                rows={4}
-                placeholder="Describe what happened in detail..."
-                className="input-field mt-1"
-                value={reqForm.message}
-                onChange={(e) => setReqForm({ ...reqForm, message: e.target.value })}
-              />
-            </div>
-            <button type="submit" disabled={submitting} className="btn-primary w-full justify-center py-2.5">
-              <Send className="h-4 w-4" /> {submitting ? 'Creating Ticket...' : 'Create Help Ticket'}
-            </button>
-          </form>
-
-          {sentRequests.length > 0 && (
-            <div className="pt-3 border-t border-slate-100 space-y-2">
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">My Help Tickets</p>
-              <div className="space-y-2 max-h-44 overflow-y-auto pr-1">
-                {sentRequests.map((r) => (
-                  <div key={r._id} className="rounded-xl bg-[#FAF6F0] border border-[#5A010E]/10 p-3 text-xs space-y-1">
-                    <p className="font-semibold text-slate-900">{r.title}</p>
-                    <p className="text-slate-600 text-[11px] line-clamp-2">{r.message}</p>
-                    <p className="text-[10px] text-slate-400">{new Date(r.createdAt).toLocaleString()}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+            <select
+              value={complaintTypeFilter}
+              onChange={(e) => setComplaintTypeFilter(e.target.value)}
+              className="input-field h-9 w-full sm:w-56 text-xs font-medium bg-white"
+            >
+              <option value="All">All Complaint Types ({parsedTickets.length})</option>
+              {COMMON_HELP_PROBLEMS.map((p) => (
+                <option key={p.category} value={p.category}>
+                  {p.category} ({complaintCounts[p.category] || 0})
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        {/* Inbox */}
-        <div className="lg:col-span-2 space-y-3">
+        {filteredTickets.length > 0 ? (
+          <div className="divide-y divide-slate-100">
+            {filteredTickets.map((t) => (
+              <div key={t._id} className="py-3 flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {t.ticketId && (
+                      <span className="font-mono text-[11px] font-bold text-[#5A010E] bg-[#F2E6D4]/70 px-2 py-0.5 rounded-md">
+                        {t.ticketId}
+                      </span>
+                    )}
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                      {t.category}
+                    </span>
+                    <p className="text-sm font-bold text-slate-900">{t.subject}</p>
+                  </div>
+                  <p className="text-xs text-slate-600">{t.message}</p>
+                </div>
+                <span className="text-[11px] text-slate-400 shrink-0">
+                  {new Date(t.createdAt).toLocaleString()}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="py-10 text-center space-y-2.5">
+            <LifeBuoy className="h-8 w-8 text-slate-300 mx-auto" />
+            <p className="text-sm text-slate-500">
+              {complaintTypeFilter === 'All'
+                ? 'No help tickets or complaints created yet.'
+                : `No complaints found in "${complaintTypeFilter}".`}
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowTicketModal(true)}
+              className="btn-primary mx-auto text-xs"
+            >
+              <Plus className="h-3.5 w-3.5" /> Create Help Ticket
+            </button>
+          </div>
+        )}
+      </div>
+      ) : (
+        /* Inbox Tab: Admin & Super Admin Messages */
+        <div className="space-y-3">
           <div className="card p-3 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
             <div className="relative flex-1">
               <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -241,29 +352,41 @@ export default function NotificationsPage() {
                 className="input-field pl-9"
               />
             </div>
-            <select
-              value={readFilter}
-              onChange={(e) => {
-                setReadFilter(e.target.value);
-                setPage(1);
-              }}
-              className="input-field sm:w-40"
-            >
-              <option value="all">All ({notifications.length})</option>
-              <option value="unread">Unread</option>
-              <option value="read">Read</option>
-            </select>
+            <div className="flex items-center gap-2">
+              <select
+                value={readFilter}
+                onChange={(e) => {
+                  setReadFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="input-field sm:w-40"
+              >
+                <option value="all">All ({notifications.length})</option>
+                <option value="unread">Unread</option>
+                <option value="read">Read</option>
+              </select>
+              {notifications.length > 0 && (
+                <button onClick={markAllRead} className="btn-secondary text-xs shrink-0">
+                  <CheckCheck className="h-4 w-4" /> Mark All Read
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="card divide-y divide-slate-100">
             {paginatedNotifications.map((n) => (
-              <div key={n._id} className={`p-4 flex items-start justify-between gap-4 ${n.isRead ? 'opacity-65' : 'bg-[#F2E6D4]/20'}`}>
+              <div
+                key={n._id}
+                className={`p-4 flex items-start justify-between gap-4 ${
+                  n.isRead ? 'opacity-65' : 'bg-[#F2E6D4]/20'
+                }`}
+              >
                 <div className="flex items-start gap-3">
                   <div className="mt-0.5 rounded-lg bg-[#F2E6D4] p-2 text-[#5A010E]">
                     <Bell className="h-4 w-4" />
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <p className="text-sm font-semibold text-slate-900">{n.title}</p>
                       {n.senderName && (
                         <span className="text-[10px] rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600">
@@ -272,7 +395,9 @@ export default function NotificationsPage() {
                       )}
                     </div>
                     <p className="text-xs text-slate-600 mt-0.5">{n.message}</p>
-                    <p className="text-[11px] text-slate-400 mt-1">{new Date(n.createdAt).toLocaleString()}</p>
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      {new Date(n.createdAt).toLocaleString()}
+                    </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -292,7 +417,7 @@ export default function NotificationsPage() {
               </div>
             ))}
             {paginatedNotifications.length === 0 && (
-              <div className="p-8 text-center text-sm text-slate-500">
+              <div className="p-10 text-center text-sm text-slate-500">
                 No messages from Admin or Super Admin yet.
               </div>
             )}
@@ -306,7 +431,86 @@ export default function NotificationsPage() {
             onPageChange={setPage}
           />
         </div>
-      </div>
+      )}
+
+      {/* Create Help Ticket Modal */}
+      {showTicketModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4">
+          <div className="bg-white rounded-2xl border border-[#5A010E]/15 shadow-2xl w-full max-w-md p-5 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <LifeBuoy className="h-4 w-4 text-[#5A010E]" />
+                <h2 className="text-base font-bold text-slate-900">Create Help Ticket</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTicketModal(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSendRequest} className="space-y-3.5">
+              <div>
+                <label className="text-xs font-medium text-slate-700">Select Common Problem</label>
+                <select
+                  className="input-field mt-1"
+                  value={reqForm.category}
+                  onChange={(e) => {
+                    const selected = COMMON_HELP_PROBLEMS.find((p) => p.category === e.target.value);
+                    if (selected) {
+                      handleSelectProblem(selected);
+                    } else {
+                      setReqForm((prev) => ({ ...prev, category: '' }));
+                    }
+                  }}
+                >
+                  <option value="">Choose an issue...</option>
+                  {COMMON_HELP_PROBLEMS.map((p) => (
+                    <option key={p.category} value={p.category}>
+                      {p.category} — {p.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-xs font-medium text-slate-700">Problem Subject *</label>
+                <input
+                  required
+                  placeholder="Select problem above or type subject..."
+                  className="input-field mt-1"
+                  value={reqForm.title}
+                  onChange={(e) => setReqForm({ ...reqForm, title: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-slate-700">Description *</label>
+                <textarea
+                  required
+                  rows={4}
+                  placeholder="Describe what happened in detail..."
+                  className="input-field mt-1"
+                  value={reqForm.message}
+                  onChange={(e) => setReqForm({ ...reqForm, message: e.target.value })}
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowTicketModal(false)}
+                  className="btn-secondary py-2 px-4 text-xs"
+                >
+                  Cancel
+                </button>
+                <button type="submit" disabled={submitting} className="btn-primary py-2 px-5 text-xs">
+                  <Send className="h-3.5 w-3.5" /> {submitting ? 'Creating...' : 'Create Help Ticket'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

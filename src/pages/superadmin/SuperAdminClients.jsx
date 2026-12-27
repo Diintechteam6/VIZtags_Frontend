@@ -2,10 +2,26 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Swal from 'sweetalert2';
 import api, { TOKEN_KEYS } from '../../services/api';
-import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal } from '../../components/Common';
+import { LoadingSpinner, ErrorAlert, StatusBadge } from '../../components/Common';
 import { INDIA_STATES, INDIA_STATES_CITIES } from '../../data/indiaStatesCities';
 import { fileToCompressedLogoDataUrl } from '../../utils/imageResize';
-import { Plus, Power, MoreVertical, LogIn, Edit2, Trash2, ImagePlus, X } from 'lucide-react';
+import {
+  Plus,
+  Power,
+  MoreVertical,
+  LogIn,
+  Edit2,
+  Trash2,
+  ImagePlus,
+  X,
+  BarChart3,
+  ScanLine,
+  Activity,
+  Receipt,
+  Printer,
+  Package,
+  Tags,
+} from 'lucide-react';
 
 export default function SuperAdminClients() {
   const [clients, setClients] = useState([]);
@@ -16,6 +32,33 @@ export default function SuperAdminClients() {
   const [editingClient, setEditingClient] = useState(null);
   const [openActionId, setOpenActionId] = useState(null);
   const [detailClient, setDetailClient] = useState(null);
+  const [detailTab, setDetailTab] = useState('details'); // 'details' | 'analytics'
+  const [clientAnalytics, setClientAnalytics] = useState(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+
+  useEffect(() => {
+    if (!detailClient?._id) {
+      setClientAnalytics(null);
+      return;
+    }
+    let active = true;
+    setDetailTab('details');
+    setAnalyticsLoading(true);
+    api
+      .get(`/superadmin/clients/${detailClient._id}/analytics`)
+      .then((res) => {
+        if (active) setClientAnalytics(res.data?.analytics || null);
+      })
+      .catch(() => {
+        if (active) setClientAnalytics(null);
+      })
+      .finally(() => {
+        if (active) setAnalyticsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [detailClient]);
   const [customBusinessType, setCustomBusinessType] = useState('');
   const [form, setForm] = useState({
     businessName: '',
@@ -202,7 +245,7 @@ export default function SuperAdminClients() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Client Businesses</h1>
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Client</h1>
           <p className="text-xs sm:text-sm text-slate-500"></p>
         </div>
         <button
@@ -706,31 +749,261 @@ export default function SuperAdminClients() {
         document.body
       )}
 
-      <DetailModal
-        open={Boolean(detailClient)}
-        title={detailClient?.businessName}
-        subtitle={detailClient?.email}
-        onClose={() => setDetailClient(null)}
-        fields={
-          detailClient
-            ? [
-                { label: 'Business Name', value: detailClient.businessName },
-                { label: 'Owner Name', value: detailClient.ownerName },
-                { label: 'Email', value: detailClient.email },
-                { label: 'Phone', value: detailClient.phone || '—' },
-                { label: 'GST Number', value: detailClient.gstNumber || '—', mono: true },
-                { label: 'PAN Number', value: detailClient.panNumber || '—', mono: true },
-                { label: 'State', value: detailClient.state || '—' },
-                { label: 'City', value: detailClient.city || '—' },
-                { label: 'Business Type', value: detailClient.businessType },
-                { label: 'Assigned Admin', value: detailClient.assignedAdminId?.name || 'Unassigned' },
-                { label: 'Status', value: detailClient.status },
-                { label: 'Total Tags Used', value: String(detailClient.totalTags ?? 0) },
-                { label: 'Address', value: detailClient.address || '—', fullWidth: true },
-              ]
-            : []
-        }
-      />
+      {detailClient &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 backdrop-blur-[2px] p-4"
+            onClick={() => setDetailClient(null)}
+          >
+            <div
+              className="bg-white rounded-2xl border border-[#5A010E]/15 shadow-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-[#FAF6F0]/75 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  {detailClient.logo ? (
+                    <img
+                      src={detailClient.logo}
+                      alt={detailClient.businessName}
+                      className="h-10 w-10 rounded-xl object-cover border border-[#5A010E]/20 shrink-0 bg-white"
+                    />
+                  ) : (
+                    <div className="h-10 w-10 rounded-xl bg-[#5A010E] text-[#F2E6D4] font-bold text-sm flex items-center justify-center shrink-0">
+                      {(detailClient.businessName || 'C').charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="text-base sm:text-lg font-bold text-slate-900 truncate">
+                        {detailClient.businessName}
+                      </h2>
+                      <StatusBadge status={detailClient.status} />
+                    </div>
+                    <p className="text-xs text-slate-500 truncate">{detailClient.email}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailClient(null)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 shrink-0"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Tab Bar */}
+              <div className="px-5 pt-2.5 pb-2 border-b border-slate-100 flex items-center gap-2 bg-white shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setDetailTab('details')}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                    detailTab === 'details'
+                      ? 'bg-[#5A010E] text-[#F2E6D4]'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900'
+                  }`}
+                >
+                  Business Details
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailTab('analytics')}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                    detailTab === 'analytics'
+                      ? 'bg-[#5A010E] text-[#F2E6D4]'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900'
+                  }`}
+                >
+                  <BarChart3 className="h-3.5 w-3.5" /> Analyse & Activity
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="flex-1 overflow-y-auto p-5">
+                {detailTab === 'details' ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {[
+                      { label: 'Business Name', value: detailClient.businessName },
+                      { label: 'Owner Name', value: detailClient.ownerName },
+                      { label: 'Email', value: detailClient.email },
+                      { label: 'Phone', value: detailClient.phone || '—' },
+                      { label: 'GST Number', value: detailClient.gstNumber || '—', mono: true },
+                      { label: 'PAN Number', value: detailClient.panNumber || '—', mono: true },
+                      { label: 'State', value: detailClient.state || '—' },
+                      { label: 'City', value: detailClient.city || '—' },
+                      { label: 'Business Type', value: detailClient.businessType },
+                      { label: 'Assigned Admin', value: detailClient.assignedAdminId?.name || 'Unassigned' },
+                      { label: 'Status', value: detailClient.status },
+                      { label: 'Total Tags Used', value: String(detailClient.totalTags ?? 0) },
+                      { label: 'Address', value: detailClient.address || '—', fullWidth: true },
+                    ].map((f) => (
+                      <div
+                        key={f.label}
+                        className={`rounded-xl bg-[#FAFAF9] border border-slate-100 px-3.5 py-2.5 ${
+                          f.fullWidth ? 'sm:col-span-2' : ''
+                        }`}
+                      >
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          {f.label}
+                        </p>
+                        <p className={`text-sm font-semibold text-slate-900 mt-0.5 ${f.mono ? 'font-mono' : ''}`}>
+                          {f.value}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                ) : analyticsLoading ? (
+                  <LoadingSpinner />
+                ) : clientAnalytics ? (
+                  <div className="space-y-5">
+                    {/* Usage Summary Cards */}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      <div className="rounded-xl border border-[#5A010E]/15 bg-[#FAF6F0]/60 p-3.5">
+                        <p className="text-[11px] font-bold uppercase text-slate-500 flex items-center gap-1.5">
+                          <ScanLine className="h-3.5 w-3.5 text-[#5A010E]" /> Scan Sessions
+                        </p>
+                        <p className="text-2xl font-extrabold text-[#5A010E] mt-1">
+                          {clientAnalytics.scanSessionsCount}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {clientAnalytics.totalTagsScanned} total tags scanned
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
+                        <p className="text-[11px] font-bold uppercase text-emerald-800 flex items-center gap-1.5">
+                          <Receipt className="h-3.5 w-3.5" /> Billing & Revenue
+                        </p>
+                        <p className="text-2xl font-extrabold text-emerald-700 mt-1">
+                          {clientAnalytics.billsCount}
+                        </p>
+                        <p className="text-[11px] text-emerald-700 font-semibold">
+                          ₹{Number(clientAnalytics.totalRevenue || 0).toLocaleString('en-IN')} total billed
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                        <p className="text-[11px] font-bold uppercase text-slate-500 flex items-center gap-1.5">
+                          <Package className="h-3.5 w-3.5 text-[#5A010E]" /> Products & Tags
+                        </p>
+                        <p className="text-2xl font-extrabold text-slate-900 mt-1">
+                          {clientAnalytics.productsCount}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {clientAnalytics.activeTagsCount} active / {clientAnalytics.totalTagsCount} tags
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200 bg-white p-3">
+                        <p className="text-[11px] font-bold uppercase text-slate-400 flex items-center gap-1.5">
+                          <Printer className="h-3.5 w-3.5 text-[#5A010E]" /> Print Jobs
+                        </p>
+                        <p className="text-lg font-bold text-slate-900 mt-0.5">
+                          {clientAnalytics.printJobsCount}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200 bg-white p-3">
+                        <p className="text-[11px] font-bold uppercase text-slate-400 flex items-center gap-1.5">
+                          <Tags className="h-3.5 w-3.5 text-emerald-600" /> Stock In Txns
+                        </p>
+                        <p className="text-lg font-bold text-emerald-700 mt-0.5">
+                          {clientAnalytics.stockInCount}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200 bg-white p-3">
+                        <p className="text-[11px] font-bold uppercase text-slate-400 flex items-center gap-1.5">
+                          <Tags className="h-3.5 w-3.5 text-rose-600" /> Stock Out / Sold
+                        </p>
+                        <p className="text-lg font-bold text-rose-700 mt-0.5">
+                          {clientAnalytics.stockOutCount}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Recent Scan Sessions */}
+                    <div className="space-y-2">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                        <ScanLine className="h-3.5 w-3.5 text-[#5A010E]" /> Recent Scan Sessions (
+                        {clientAnalytics.recentSessions?.length || 0})
+                      </h3>
+                      {clientAnalytics.recentSessions?.length > 0 ? (
+                        <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 max-h-40 overflow-y-auto">
+                          {clientAnalytics.recentSessions.map((s) => (
+                            <div key={s._id} className="px-3.5 py-2 flex items-center justify-between text-xs">
+                              <div className="flex items-center gap-2">
+                                <span className="rounded-md bg-[#F2E6D4] px-2 py-0.5 text-[10px] font-bold text-[#5A010E] uppercase">
+                                  {(s.sessionType || 'scan').replace(/_/g, ' ')}
+                                </span>
+                                <span className="text-slate-700 font-medium">
+                                  {s.totalScanned ?? 0} tags scanned
+                                </span>
+                              </div>
+                              <span className="text-[11px] text-slate-400">
+                                {new Date(s.createdAt).toLocaleString()}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-400 italic">No scan sessions recorded yet.</p>
+                      )}
+                    </div>
+
+                    {/* Detailed Activity Log */}
+                    <div className="space-y-2">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                        <Activity className="h-3.5 w-3.5 text-[#5A010E]" /> Recent Activity (Kya Kya Kiya)
+                      </h3>
+                      {clientAnalytics.recentActivity?.length > 0 ? (
+                        <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 max-h-56 overflow-y-auto">
+                          {clientAnalytics.recentActivity.map((log) => (
+                            <div
+                              key={log._id}
+                              className="px-3.5 py-2 flex items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <span className="inline-block rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 mr-2">
+                                  {log.action}
+                                </span>
+                                <span className="text-slate-600 font-medium">{log.module}</span>
+                                {log.userId?.name && (
+                                  <span className="text-slate-400 text-[11px]"> • by {log.userId.name}</span>
+                                )}
+                              </div>
+                              <span className="text-[11px] text-slate-400 shrink-0">
+                                {new Date(log.createdAt).toLocaleString()}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-400 italic">No activity logs found for this client.</p>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500 text-center py-6">
+                    Could not load analytics for this client.
+                  </p>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="px-5 py-3 border-t border-slate-100 flex justify-end bg-slate-50/70">
+                <button
+                  type="button"
+                  onClick={() => setDetailClient(null)}
+                  className="btn-secondary py-1.5 px-4 text-xs"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

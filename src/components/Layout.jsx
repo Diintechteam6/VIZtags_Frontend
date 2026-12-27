@@ -21,11 +21,12 @@ import {
   ChevronRight,
   Search,
   LogIn,
-  ShoppingCart,
+  CreditCard,
   Receipt,
   HelpCircle,
   Store,
   ShoppingBag,
+  ShieldCheck,
 } from 'lucide-react';
 
 export default function Layout({ children }) {
@@ -169,7 +170,8 @@ export default function Layout({ children }) {
       { to: '/client/printing', label: 'RFID Printing', icon: Printer },
       { to: '/client/scanning', label: 'RFID Scanner', icon: ScanLine },
       { to: '/client/inventory', label: 'Inventory & Verify', icon: ClipboardCheck },
-      { to: '/client/checkout', label: 'Checkout', icon: ShoppingCart },
+      { to: '/client/audit', label: 'Audit', icon: ShieldCheck },
+      { to: '/client/checkout', label: 'Billing', icon: CreditCard },
       { to: '/client/invoices', label: 'History', icon: Receipt },
       { to: '/client/reports', label: 'Reports', icon: FileBarChart },
       { to: '/client/store', label: 'Store', icon: Store },
@@ -397,7 +399,22 @@ export default function Layout({ children }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            {user?.role === 'client' && (
+              <button
+                type="button"
+                onClick={() => navigate('/client/notifications', { state: { tab: 'inbox' } })}
+                className="relative h-9 w-9 rounded-full bg-white/80 hover:bg-white border border-[#5A010E]/15 text-[#5A010E] flex items-center justify-center transition-colors shadow-2xs shrink-0"
+                title="Notifications"
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#5A010E] text-[#F5C542] text-[10px] font-bold flex items-center justify-center border-2 border-[#F2E6D4]">
+                    {unreadCount}
+                  </span>
+                )}
+              </button>
+            )}
             <span className="inline-flex items-center rounded-full bg-[#F5C542] border border-[#5A010E]/15 px-2 py-0.5 text-[10px] sm:px-3 sm:py-1 sm:text-xs font-bold text-[#5A010E] capitalize shadow-xs shrink-0">
               {user?.role === 'client'
                 ? user?.name || user?.clientId?.ownerName || user?.clientId?.businessName || user?.role

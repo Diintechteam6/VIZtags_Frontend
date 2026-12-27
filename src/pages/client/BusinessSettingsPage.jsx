@@ -92,7 +92,7 @@ export default function BusinessSettingsPage() {
   return (
     <div className="w-full space-y-6">
       <div>
-        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Profile &amp; Business Settings</h1>
+        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Settings</h1>
       </div>
 
       <ErrorAlert message={error} onClose={() => setError('')} />

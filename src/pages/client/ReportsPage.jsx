@@ -44,7 +44,7 @@ export default function ReportsPage() {
   return (
     <div className="space-y-5 sm:space-y-6">
       <div>
-        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Reports & Audit Logs</h1>
+        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Reports</h1>
         <p className="text-xs sm:text-sm text-slate-500"></p>
       </div>
 

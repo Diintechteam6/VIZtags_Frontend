@@ -48,7 +48,7 @@ export default function ClientDashboard() {
           )}
           <div className="min-w-0">
             <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight sm:whitespace-nowrap">
-              Business Inventory Dashboard
+              Dashboard
             </h1>
           </div>
         </div>

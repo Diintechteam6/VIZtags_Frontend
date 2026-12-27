@@ -48,6 +48,7 @@ export function StatusBadge({ status }) {
     online: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     connected: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     completed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    delivered: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     accepted: 'bg-blue-50 text-blue-700 border-blue-200',
     matched: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     available: 'bg-blue-50 text-blue-700 border-blue-200',

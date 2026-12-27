@@ -74,7 +74,7 @@ export default function InvoicesPage() {
     <div className="space-y-5 sm:space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Bills &amp; Checkout History</h1>
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">History</h1>
         </div>
         <Link to="/client/checkout" className="btn-primary text-xs sm:text-sm">
           <ShoppingCart className="h-4 w-4" /> New Checkout Bill

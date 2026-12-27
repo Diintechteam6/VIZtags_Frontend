@@ -48,7 +48,7 @@ export default function SuperAdminDashboard() {
       <div className="flex flex-wrap items-end justify-between gap-2 pb-1">
         <div>
           <h1 className="text-lg sm:text-2xl lg:text-3xl font-bold text-slate-900 tracking-tight sm:whitespace-nowrap">
-            Super Admin Dashboard
+            Dashboard
           </h1>
         </div>
       </div>
