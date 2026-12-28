@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { LoadingSpinner, ErrorAlert, StatusBadge } from '../../components/Common';
-import { ShoppingCart, Trash2, Radio, Printer, Receipt, ScanLine, X, History, Package, Plus, UserCheck, UserPlus, Search, Calendar, Sparkles, Eye } from 'lucide-react';
+import { ShoppingCart, Trash2, Radio, Printer, Receipt, ScanLine, X, History, Package, Plus, UserCheck, UserPlus, Search, Calendar, Sparkles, Eye, ArrowRight } from 'lucide-react';
 
 export default function CheckoutPage() {
   const { user } = useAuth();
@@ -246,19 +246,33 @@ export default function CheckoutPage() {
       <ErrorAlert message={error} onClose={() => setError('')} />
 
       {!activeCustomer ? (
-        <div className="space-y-5">
-          <div className="card p-7 sm:p-10 text-center space-y-3.5">
-            <div className="mx-auto h-14 w-14 rounded-2xl bg-[#F2E6D4] text-[#5A010E] flex items-center justify-center">
-              <Receipt className="h-6 w-6" />
-            </div>
-            <div className="space-y-1 max-w-md mx-auto">
-              <h2 className="text-base sm:text-lg font-bold text-slate-900">Start a New Customer Bill</h2>
-              <p className="text-xs sm:text-sm text-slate-500">
-                Click <strong>New Bill</strong> to enter customer name & mobile number. Returning customers automatically show their full visit history and loyalty discount options.
-              </p>
-            </div>
-            <button type="button" onClick={openNewBillModal} className="btn-primary mx-auto px-6 py-2.5 text-sm">
-              <Plus className="h-4 w-4" /> New Bill
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <button
+              type="button"
+              onClick={openNewBillModal}
+              className="card p-5 text-left hover:border-[#5A010E]/35 hover:shadow-md transition-all group flex flex-col justify-between gap-4"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="h-12 w-12 rounded-2xl bg-[#F2E6D4] text-[#5A010E] flex items-center justify-center shrink-0">
+                  <Receipt className="h-6 w-6" />
+                </div>
+                <span className="rounded-full bg-[#FAF6F0] border border-[#5A010E]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#5A010E]">
+                  {invoices.length} Bill(s)
+                </span>
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900 group-hover:text-[#5A010E] transition-colors">
+                  New Bill
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Enter customer name & mobile number, check returning visit history, scan RFID tags & generate bill.
+                </p>
+              </div>
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs font-semibold text-[#5A010E]">
+                <span>Start New Billing</span>
+                <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition-transform" />
+              </div>
             </button>
           </div>
 

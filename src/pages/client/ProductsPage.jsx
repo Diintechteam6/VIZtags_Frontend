@@ -84,6 +84,7 @@ export default function ProductsPage() {
     sellingPrice: '',
     totalQuantity: 0,
     lowStockThreshold: 10,
+    floor: '',
     rackLocation: '',
     image: '',
     tagType: 'Passive UHF',
@@ -167,6 +168,7 @@ export default function ProductsPage() {
       sellingPrice: '',
       totalQuantity: 0,
       lowStockThreshold: 10,
+      floor: '',
       rackLocation: '',
       image: '',
       tagType: 'Passive UHF',
@@ -188,6 +190,7 @@ export default function ProductsPage() {
       sellingPrice: p.sellingPrice || '',
       totalQuantity: p.totalQuantity,
       lowStockThreshold: p.lowStockThreshold,
+      floor: p.floor || '',
       rackLocation: p.rackLocation || '',
       image: p.image || '',
       tagType: p.tagType || p.activeTags?.[0]?.tagType || 'Passive UHF',
@@ -1062,14 +1065,25 @@ export default function ProductsPage() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-medium text-slate-700">Rack / Box Location</label>
+                  <label className="text-xs font-medium text-slate-700">Floor</label>
                   <input
-                    placeholder="e.g., Rack A-1 / Box-04"
+                    placeholder="e.g., 1st Floor"
+                    className="input-field mt-1"
+                    value={prodForm.floor}
+                    onChange={(e) => setProdForm({ ...prodForm, floor: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-700">Rack Location</label>
+                  <input
+                    placeholder="e.g., Rack A-1"
                     className="input-field mt-1"
                     value={prodForm.rackLocation}
                     onChange={(e) => setProdForm({ ...prodForm, rackLocation: e.target.value })}
                   />
                 </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-medium text-slate-700">Tag Type</label>
                   <select

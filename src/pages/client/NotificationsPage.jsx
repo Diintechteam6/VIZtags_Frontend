@@ -391,19 +391,39 @@ export default function NotificationsPage() {
                 className="input-field pl-9"
               />
             </div>
-            <div className="flex items-center gap-2">
-              <select
-                value={readFilter}
-                onChange={(e) => {
-                  setReadFilter(e.target.value);
-                  setPage(1);
-                }}
-                className="input-field sm:w-40"
-              >
-                <option value="all">All ({notifications.length})</option>
-                <option value="unread">Unread</option>
-                <option value="read">Read</option>
-              </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { key: 'all', label: 'All', count: notifications.length },
+                  { key: 'unread', label: 'Unread', count: notifications.filter((n) => !n.isRead).length },
+                  { key: 'read', label: 'Read', count: notifications.filter((n) => n.isRead).length },
+                ].map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => {
+                      setReadFilter(tab.key);
+                      setPage(1);
+                    }}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition inline-flex items-center gap-1.5 ${
+                      readFilter === tab.key
+                        ? 'bg-[#5A010E] text-[#F2E6D4] border-[#5A010E]'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                        readFilter === tab.key
+                          ? 'bg-white/20 text-[#F2E6D4]'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
               {notifications.length > 0 && (
                 <button onClick={markAllRead} className="btn-secondary text-xs shrink-0">
                   <CheckCheck className="h-4 w-4" /> Mark All Read

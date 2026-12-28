@@ -293,7 +293,7 @@ export default function ScanningPage() {
             onClick={() => setShowLocatorModal(true)}
             className="btn-primary px-3 py-1.5 text-xs sm:px-4 sm:py-2 sm:text-sm whitespace-nowrap"
           >
-            <Crosshair className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> Find Lost / Missing Tag
+            <Crosshair className="h-3.5 w-3.5 sm:h-4 sm:w-4" />Missing Tag
           </button>
           <button
             onClick={() => setShowReaderModal(true)}
@@ -534,6 +534,7 @@ export default function ScanningPage() {
                     {rec.productId ? (
                       <span className="font-medium text-slate-800 truncate">
                         {rec.productId.productName} ({rec.productId.SKU})
+                        {rec.productId.floor ? ` • ${rec.productId.floor}` : ''}
                         {rec.productId.rackLocation ? ` • ${rec.productId.rackLocation}` : ''}
                       </span>
                     ) : (
@@ -571,7 +572,9 @@ export default function ScanningPage() {
                         )}
                       </td>
                       <td className="px-3 py-2 text-xs text-slate-600">
-                        {rec.productId?.rackLocation || '—'}
+                        {[rec.productId?.floor, rec.productId?.rackLocation]
+                          .filter(Boolean)
+                          .join(' • ') || '—'}
                       </td>
                       <td className="px-3 py-2">{rec.readCount}</td>
                       <td className="px-3 py-2">
@@ -642,7 +645,7 @@ export default function ScanningPage() {
               <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-[#FAF6F0]/75 shrink-0">
                 <div>
                   <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                    <Crosshair className="h-4 w-4 text-[#5A010E]" /> Find Lost / Missing Tag
+                    <Crosshair className="h-4 w-4 text-[#5A010E]" />Missing Tag
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Search any lost RFID tag by EPC, product name, SKU, or rack to see its location & proximity signal.
@@ -792,7 +795,7 @@ export default function ScanningPage() {
 
                     <div className="flex justify-end">
                       <button type="button" onClick={handlePingTagSignal} className="btn-primary py-1.5 px-4 text-xs">
-                        <Radio className="h-3.5 w-3.5" /> Ping / Refresh Signal
+                        <Radio className="h-3.5 w-3.5" />Refresh Signal
                       </button>
                     </div>
                   </div>
@@ -828,18 +831,38 @@ export default function ScanningPage() {
             className="input-field pl-9"
           />
         </div>
-        <select
-          value={sessionStatusFilter}
-          onChange={(e) => {
-            setSessionStatusFilter(e.target.value);
-            setPage(1);
-          }}
-          className="input-field sm:w-40"
-        >
-          <option value="all">All Status ({sessions.length})</option>
-          <option value="active">Active</option>
-          <option value="completed">Completed</option>
-        </select>
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {[
+            { key: 'all', label: 'All Status', count: sessions.length },
+            { key: 'active', label: 'Active', count: sessions.filter((s) => s.status === 'active').length },
+            { key: 'completed', label: 'Completed', count: sessions.filter((s) => s.status === 'completed').length },
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => {
+                setSessionStatusFilter(tab.key);
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition inline-flex items-center gap-1.5 ${
+                sessionStatusFilter === tab.key
+                  ? 'bg-[#5A010E] text-[#F2E6D4] border-[#5A010E]'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
+                  sessionStatusFilter === tab.key
+                    ? 'bg-white/20 text-[#F2E6D4]'
+                    : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Mobile Session History (Zero Horizontal Scroll) */}

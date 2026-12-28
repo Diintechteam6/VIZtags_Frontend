@@ -99,11 +99,14 @@ api.interceptors.response.use(
           const newAccessToken = await refreshPromises[role];
           originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
           return api(originalRequest);
-        } catch {
-          localStorage.removeItem(keys.access);
-          localStorage.removeItem(keys.refresh);
-          localStorage.removeItem(keys.user);
-          window.location.href = `/${role}/login`;
+        } catch (refreshErr) {
+          const status = refreshErr?.response?.status;
+          if (status === 401 || status === 403) {
+            localStorage.removeItem(keys.access);
+            localStorage.removeItem(keys.refresh);
+            localStorage.removeItem(keys.user);
+            window.location.href = `/${role}/login`;
+          }
         }
       }
     }

@@ -27,6 +27,7 @@ import {
   Store,
   ShoppingBag,
   ShieldCheck,
+  Wrench,
 } from 'lucide-react';
 
 export default function Layout({ children }) {
@@ -174,6 +175,7 @@ export default function Layout({ children }) {
       { to: '/client/checkout', label: 'Billing', icon: CreditCard },
       { to: '/client/reports', label: 'Reports', icon: FileBarChart },
       { to: '/client/store', label: 'Store', icon: Store },
+      { to: '/client/tools', label: 'Tools', icon: Wrench },
       { to: '/client/notifications', label: 'Help', icon: HelpCircle },
     ],
   };
