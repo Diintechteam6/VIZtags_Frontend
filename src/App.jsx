@@ -85,6 +85,9 @@ export default function App() {
           <Route path="/client/invoices" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><InvoicesPage /></ProtectedRoute>} />
           <Route path="/client/reports" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ReportsPage /></ProtectedRoute>} />
           <Route path="/client/store" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><StorePage /></ProtectedRoute>} />
+          <Route path="/client/store/cart" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><StorePage /></ProtectedRoute>} />
+          <Route path="/client/store/checkout" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><StorePage /></ProtectedRoute>} />
+          <Route path="/client/store/order" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><StorePage /></ProtectedRoute>} />
           <Route path="/client/notifications" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><NotificationsPage /></ProtectedRoute>} />
           <Route path="/client/settings" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><BusinessSettingsPage /></ProtectedRoute>} />
           <Route path="/client/profile" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ProfilePage /></ProtectedRoute>} />

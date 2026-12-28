@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, StatusBadge } from '../../components/Common';
@@ -269,19 +271,51 @@ const CATEGORY_ICON = {
 };
 
 export default function StorePage() {
-  const [activeTab, setActiveTab] = useState('shop');
+  const location = useLocation();
+  const navigate = useNavigate();
+  const activeTab = location.pathname.endsWith('/cart')
+    ? 'cart'
+    : location.pathname.endsWith('/checkout')
+    ? 'checkout'
+    : location.pathname.endsWith('/order') || location.pathname.endsWith('/orders')
+    ? 'orders'
+    : 'shop';
+  const setActiveTab = (tab) => {
+    if (tab === 'cart') navigate('/client/store/cart');
+    else if (tab === 'checkout') navigate('/client/store/checkout');
+    else if (tab === 'orders') navigate('/client/store/order');
+    else navigate('/client/store');
+  };
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [subCategoryFilter, setSubCategoryFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [storeProducts, setStoreProducts] = useState(STORE_CATALOG);
   const [storeCategories, setStoreCategories] = useState(CATEGORIES);
-  const [cart, setCart] = useState([]);
+  const [cart, setCart] = useState(() => {
+    try {
+      const raw = localStorage.getItem('viztags_store_cart');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('viztags_store_cart', JSON.stringify(cart));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [cart]);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [orderSearch, setOrderSearch] = useState('');
+  const [gstPercent, setGstPercent] = useState(18);
+  const [paymentMethod, setPaymentMethod] = useState('COD');
   const [showOrderModal, setShowOrderModal] = useState(false);
   const [savedLocations, setSavedLocations] = useState(() => {
     try {
@@ -300,7 +334,40 @@ export default function StorePage() {
     phone: '',
     deliveryAddress: '',
   });
+  const [kycAccounts, setKycAccounts] = useState(() => {
+    try {
+      const raw = localStorage.getItem('viztags_store_kyc_accounts');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [selectedKycAccountId, setSelectedKycAccountId] = useState(null);
+  const [kycFormMode, setKycFormMode] = useState(null); // null | 'add' | 'edit'
+  const [kycDraft, setKycDraft] = useState({
+    id: '',
+    methodType: 'UPI',
+    accountHolderName: '',
+    panOrGst: '',
+    upiId: '',
+    bankName: '',
+    accountNumber: '',
+    ifscCode: '',
+  });
   const [error, setError] = useState('');
+
+  const persistKycAccounts = (nextList, nextSelectedId) => {
+    setKycAccounts(nextList);
+    try {
+      localStorage.setItem('viztags_store_kyc_accounts', JSON.stringify(nextList));
+    } catch {
+      // ignore storage quota errors
+    }
+    if (nextSelectedId !== undefined) {
+      setSelectedKycAccountId(nextSelectedId);
+    }
+  };
   const [deliveryForm, setDeliveryForm] = useState({
     phone: '',
     deliveryAddress: '',
@@ -423,6 +490,13 @@ export default function StorePage() {
 
   const cartTotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const cartItemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const cleanGstPercent = Math.min(28, Math.max(0, Number.isFinite(Number(gstPercent)) ? Number(gstPercent) : 18));
+  const gstAmount = Number(((cartTotal * cleanGstPercent) / 100).toFixed(2));
+  const grandTotal = Number((cartTotal + gstAmount).toFixed(2));
+
+  const methodAccounts = kycAccounts.filter((a) => a.methodType === paymentMethod);
+  const activeKycAccount =
+    methodAccounts.find((a) => a.id === selectedKycAccountId) || methodAccounts[0] || null;
 
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
@@ -433,6 +507,21 @@ export default function StorePage() {
     if (!deliveryForm.phone.trim() || !deliveryForm.deliveryAddress.trim()) {
       setLocationFormMode('add');
       setError('Please add and select a delivery location.');
+      return;
+    }
+    if (paymentMethod !== 'COD' && !activeKycAccount) {
+      setKycDraft({
+        id: '',
+        methodType: paymentMethod,
+        accountHolderName: '',
+        panOrGst: '',
+        upiId: '',
+        bankName: '',
+        accountNumber: '',
+        ifscCode: '',
+      });
+      setKycFormMode('add');
+      setError(`Please complete KYC and add a ${paymentMethod} account before placing this order.`);
       return;
     }
     setError('');
@@ -450,6 +539,9 @@ export default function StorePage() {
         phone: deliveryForm.phone,
         deliveryAddress: deliveryForm.deliveryAddress,
         notes: deliveryForm.notes,
+        gstPercent: cleanGstPercent,
+        paymentMethod,
+        paymentDetails: paymentMethod === 'COD' ? null : activeKycAccount,
       });
 
       setCart([]);
@@ -462,8 +554,8 @@ export default function StorePage() {
 
       Swal.fire({
         icon: 'success',
-        title: 'COD Order Placed!',
-        html: `Order <strong>${data.order?.orderNumber || ''}</strong> (₹${cartTotal.toLocaleString('en-IN')}) has been placed with <strong>Cash on Delivery</strong>.<br/><span style="font-size:12px;color:#64748b">Super Admin has been notified for dispatch.</span>`,
+        title: `${paymentMethod} Order Placed!`,
+        html: `Order <strong>${data.order?.orderNumber || ''}</strong> (₹${grandTotal.toLocaleString('en-IN')}) has been placed via <strong>${paymentMethod}</strong>.<br/><span style="font-size:12px;color:#64748b">Super Admin has been notified for dispatch.</span>`,
         confirmButtonColor: '#5A010E',
       });
     } catch (err) {
@@ -545,10 +637,10 @@ export default function StorePage() {
 
       {activeTab === 'shop' ? (
         <div className="space-y-5">
-          <div className="card p-3 sm:px-4 sm:py-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="card p-3 sm:px-4 sm:py-3 space-y-2.5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               {/* Left: Search Bar */}
-              <div className="relative flex-1 max-w-md">
+              <div className="relative w-full lg:w-72 shrink-0">
                 <Search className="h-4 w-4 text-[#5A010E] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
@@ -569,36 +661,56 @@ export default function StorePage() {
                 )}
               </div>
 
-              {/* Right: Category & Sub-Category Filters */}
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                <select
-                  value={categoryFilter}
-                  onChange={(e) => {
-                    setCategoryFilter(e.target.value);
-                    setSubCategoryFilter('All');
-                  }}
-                  className="input-field h-10 w-auto min-w-[165px] bg-white text-xs sm:text-sm font-medium text-slate-700"
-                >
-                  {MAIN_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
+              {/* Right: Main Category Pills in One Clean Row */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-0.5 flex-nowrap">
+                {MAIN_CATEGORIES.map((cat) => {
+                  const selected = categoryFilter === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        setCategoryFilter(cat);
+                        setSubCategoryFilter('All');
+                      }}
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                        selected
+                          ? 'bg-[#5A010E] border-[#5A010E] text-[#F2E6D4] shadow-2xs'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-[#FAF6F0]'
+                      }`}
+                    >
                       {cat === 'All' ? 'All Categories' : cat}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  value={subCategoryFilter}
-                  onChange={(e) => setSubCategoryFilter(e.target.value)}
-                  className="input-field h-10 w-auto min-w-[185px] bg-white text-xs sm:text-sm font-medium text-slate-700"
-                >
-                  {subCategoryOptions.map((sub) => (
-                    <option key={sub} value={sub}>
-                      {sub === 'All' ? 'All Sub-Categories' : sub}
-                    </option>
-                  ))}
-                </select>
+                    </button>
+                  );
+                })}
               </div>
             </div>
+
+            {/* Sub-Category Pills Row (when a Category with sub-categories is selected) */}
+            {categoryFilter !== 'All' && subCategoryOptions.length > 2 && (
+              <div className="pt-2 border-t border-slate-100 flex items-center gap-2 overflow-x-auto flex-nowrap">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 shrink-0 mr-1">
+                  Sub-Category:
+                </span>
+                {subCategoryOptions.map((sub) => {
+                  const selected = subCategoryFilter === sub;
+                  return (
+                    <button
+                      key={sub}
+                      type="button"
+                      onClick={() => setSubCategoryFilter(sub)}
+                      className={`rounded-full border px-3 py-1 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                        selected
+                          ? 'bg-[#F5C542] border-[#5A010E]/20 text-[#5A010E]'
+                          : 'bg-[#FAF6F0]/70 border-slate-200 text-slate-600 hover:bg-[#FAF6F0]'
+                      }`}
+                    >
+                      {sub === 'All' ? 'All' : sub}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -633,17 +745,17 @@ export default function StorePage() {
                       <p className="text-[11px] text-slate-500 line-clamp-1">{item.specs}</p>
                     </div>
 
-                    <div className="space-y-2.5 pt-1">
-                      <div className="flex items-baseline gap-2 flex-wrap">
-                        <span className="text-base font-bold text-slate-900">
+                    <div className="pt-1.5 flex items-center justify-between gap-1.5 flex-nowrap">
+                      <div className="flex items-baseline gap-1 min-w-0 whitespace-nowrap overflow-hidden">
+                        <span className="text-sm font-bold text-slate-900">
                           ₹{item.price.toLocaleString('en-IN')}
                         </span>
                         {item.mrp > item.price && (
                           <>
-                            <span className="text-xs text-slate-400 line-through">
+                            <span className="text-[10px] text-slate-400 line-through">
                               ₹{item.mrp.toLocaleString('en-IN')}
                             </span>
-                            <span className="text-xs font-bold text-emerald-600">
+                            <span className="text-[10px] font-bold text-emerald-600">
                               {discountPct}% off
                             </span>
                           </>
@@ -651,13 +763,13 @@ export default function StorePage() {
                       </div>
 
                       {inCart ? (
-                        <div className="flex items-center justify-between bg-[#FAF6F0] border border-[#5A010E]/20 rounded-lg p-1 gap-1">
+                        <div className="flex items-center bg-[#FAF6F0] border border-[#5A010E]/20 rounded-lg p-0.5 gap-1 shrink-0">
                           <button
                             type="button"
                             onClick={() => updateCartQty(item.id, item.minQty >= 100 ? -100 : -1)}
-                            className="h-7 w-8 rounded-md bg-white text-[#5A010E] hover:bg-[#5A010E] hover:text-white flex items-center justify-center transition-colors shrink-0"
+                            className="h-6 w-6 rounded-md bg-white text-[#5A010E] hover:bg-[#5A010E] hover:text-white flex items-center justify-center transition-colors shrink-0"
                           >
-                            <Minus className="h-3.5 w-3.5" />
+                            <Minus className="h-3 w-3" />
                           </button>
                           {(item.minQty || 1) > 1 ? (
                             <input
@@ -665,28 +777,28 @@ export default function StorePage() {
                               min={item.minQty}
                               value={inCart.quantity}
                               onChange={(e) => setExactCartQty(item.id, e.target.value)}
-                              className="w-16 text-center text-xs font-bold text-slate-900 bg-white border border-slate-200 rounded py-1"
+                              className="w-11 text-center text-[11px] font-bold text-slate-900 bg-white border border-slate-200 rounded py-0.5"
                             />
                           ) : (
-                            <span className="text-xs font-bold text-slate-900">
-                              {inCart.quantity} in Cart
+                            <span className="px-1.5 text-[11px] font-bold text-slate-900">
+                              {inCart.quantity}
                             </span>
                           )}
                           <button
                             type="button"
                             onClick={() => updateCartQty(item.id, item.minQty >= 100 ? 100 : 1)}
-                            className="h-7 w-8 rounded-md bg-white text-[#5A010E] hover:bg-[#5A010E] hover:text-white flex items-center justify-center transition-colors shrink-0"
+                            className="h-6 w-6 rounded-md bg-white text-[#5A010E] hover:bg-[#5A010E] hover:text-white flex items-center justify-center transition-colors shrink-0"
                           >
-                            <Plus className="h-3.5 w-3.5" />
+                            <Plus className="h-3 w-3" />
                           </button>
                         </div>
                       ) : (
                         <button
                           type="button"
                           onClick={() => addToCart(item)}
-                          className="btn-primary w-full justify-center py-2 text-xs rounded-lg"
+                          className="btn-primary py-1.5 px-2.5 text-[11px] rounded-lg shrink-0 whitespace-nowrap"
                         >
-                          <ShoppingCart className="h-3.5 w-3.5" /> Add to Cart
+                          <ShoppingCart className="h-3 w-3" /> Add to Cart
                         </button>
                       )}
                     </div>
@@ -702,29 +814,56 @@ export default function StorePage() {
             )}
           </div>
 
+          {/* Centered Floating Bottom Bar (slightly above bottom) showing Added Items + Names + Qty */}
           {cart.length > 0 && (
-            <div className="sticky bottom-3 z-30 flex justify-center pt-2">
-              <div className="w-full max-w-xl rounded-2xl bg-[#5A010E] text-[#F2E6D4] px-4 py-3 shadow-xl border border-[#F5C542]/30 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="h-9 w-9 rounded-xl bg-[#F5C542] text-[#5A010E] flex items-center justify-center shrink-0">
-                    <ShoppingCart className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs sm:text-sm font-bold text-white truncate">
-                      {cart.length} {cart.length === 1 ? 'item' : 'items'} added to cart
-                    </p>
-                    <p className="text-[11px] text-[#F5C542] font-semibold">
-                      Total: ₹{cartTotal.toLocaleString('en-IN')} (COD)
-                    </p>
-                  </div>
+            <div className="sticky bottom-5 z-30 flex justify-center pt-2 px-3">
+              <div className="w-full max-w-xl rounded-2xl bg-white border border-[#5A010E]/20 shadow-2xl overflow-hidden ring-1 ring-black/5">
+                {/* Item Names & Qty List */}
+                <div className="px-3.5 py-2 bg-[#FAF6F0]/90 border-b border-[#5A010E]/10 flex flex-wrap items-center gap-1.5 max-h-24 overflow-y-auto">
+                  {cart.map((c) => (
+                    <div
+                      key={c.id}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-white border border-slate-200/90 px-2.5 py-1 text-[11px] shadow-2xs"
+                    >
+                      <span className="font-semibold text-slate-900">{c.name}</span>
+                      <span className="rounded bg-[#F2E6D4] px-1.5 py-0.5 text-[10px] font-bold text-[#5A010E]">
+                        Qty: {c.quantity.toLocaleString('en-IN')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(c.id)}
+                        className="text-slate-400 hover:text-rose-600 ml-0.5"
+                        title="Remove"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('cart')}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#F5C542] hover:bg-[#f7cf5e] text-[#5A010E] px-3.5 py-2 text-xs font-bold shrink-0 transition-colors shadow-xs"
-                >
-                  View Cart <ArrowRight className="h-4 w-4" />
-                </button>
+
+                {/* Bottom Action Strip */}
+                <div className="px-4 py-2.5 bg-[#5A010E] text-[#F2E6D4] flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="h-8 w-8 rounded-xl bg-[#F5C542] text-[#5A010E] flex items-center justify-center shrink-0">
+                      <ShoppingCart className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white truncate">
+                        {cart.length} {cart.length === 1 ? 'Item' : 'Items'} ({cartItemCount.toLocaleString('en-IN')} units)
+                      </p>
+                      <p className="text-[11px] text-[#F5C542] font-semibold">
+                        Total: ₹{cartTotal.toLocaleString('en-IN')} (COD)
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('cart')}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#F5C542] hover:bg-[#f7cf5e] text-[#5A010E] px-3.5 py-2 text-xs font-bold shrink-0 transition-colors shadow-xs"
+                  >
+                    View Cart <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -866,7 +1005,7 @@ export default function StorePage() {
                   onClick={() => {
                     const missingAddress = !deliveryForm.phone.trim() || !deliveryForm.deliveryAddress.trim();
                     setLocationFormMode(missingAddress ? 'add' : null);
-                    setShowOrderModal(true);
+                    setActiveTab('checkout');
                   }}
                   className="btn-primary py-2 px-5 justify-center text-sm"
                 >
@@ -885,56 +1024,348 @@ export default function StorePage() {
             </div>
           )}
           </div>
+        </div>
+      ) : activeTab === 'checkout' ? (
+        /* Dedicated Full-Page Order Summary & Checkout (/client/store/checkout) */
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <Truck className="h-4 w-4 text-[#5A010E]" /> Order Summary
+              <span className="rounded-full bg-[#F2E6D4] px-2.5 py-0.5 text-xs font-bold text-[#5A010E]">
+                {cartItemCount.toLocaleString('en-IN')} unit(s)
+              </span>
+            </h2>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('cart');
+                setLocationFormMode(null);
+              }}
+              className="btn-secondary py-1.5 px-3 text-xs"
+            >
+              ← Back
+            </button>
+          </div>
 
-          {/* Order Summary Modal (opens only when user clicks Proceed to Place Order) */}
-          {showOrderModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4">
-              <div className="bg-white rounded-2xl border border-[#5A010E]/15 shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                  <div className="flex items-center gap-2">
-                    <Truck className="h-4 w-4 text-[#5A010E]" />
-                    <h2 className="text-base font-bold text-slate-900">Order Summary</h2>
-                    <span className="rounded-full bg-[#F2E6D4] px-2.5 py-0.5 text-xs font-bold text-[#5A010E]">
-                      {cartItemCount.toLocaleString('en-IN')} unit(s)
+          <div className="space-y-4">
+            {cart.length === 0 ? (
+              <div className="card p-8 text-center space-y-2.5">
+                <ShoppingCart className="h-8 w-8 text-slate-300 mx-auto" />
+                <p className="text-sm text-slate-500">Your cart is empty.</p>
+                <button type="button" onClick={() => setActiveTab('shop')} className="btn-primary mx-auto text-xs">
+                  Browse Store Supplies
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                {/* Left Column: Payment, KYC & Delivery Location */}
+                <div className="lg:col-span-7 space-y-4">
+                  {/* Payment Method (COD / UPI / Net Banking) */}
+                  <div className="card p-4 sm:p-5 space-y-3">
+                    <span className="text-xs font-bold text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Payment Method
                     </span>
+                    <div className="grid grid-cols-3 gap-2">
+                      {['COD', 'UPI', 'Net Banking'].map((method) => (
+                        <button
+                          key={method}
+                          type="button"
+                          onClick={() => {
+                            setPaymentMethod(method);
+                            setKycFormMode(null);
+                          }}
+                          className={`rounded-xl border py-2.5 px-3 text-xs font-bold transition-colors ${
+                            paymentMethod === method
+                              ? 'bg-[#5A010E] border-[#5A010E] text-[#F2E6D4] shadow-2xs'
+                              : 'bg-white border-slate-200 text-slate-700 hover:bg-[#FAF6F0]'
+                          }`}
+                        >
+                          {method}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowOrderModal(false);
-                      setLocationFormMode(null);
-                    }}
-                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-                    title="Close"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
 
-                <form onSubmit={handlePlaceOrder} className="space-y-4">
-                  {/* Compact Order Items List */}
-                  <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2 max-h-36 overflow-y-auto">
-                    {cart.map((item) => (
-                      <div key={item.id} className="flex items-center justify-between text-xs gap-2">
-                        <span className="font-semibold text-slate-800 truncate">
-                          {item.name} × {item.quantity.toLocaleString('en-IN')}
-                        </span>
-                        <span className="font-bold text-[#5A010E] shrink-0">
-                          ₹{(item.price * item.quantity).toLocaleString('en-IN')}
-                        </span>
+                  {/* KYC & Multi-Account CRUD for UPI / Net Banking */}
+                  {paymentMethod !== 'COD' && (
+                    <div className="rounded-xl border border-amber-200/90 p-3.5 space-y-3 bg-amber-50/35">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <span className="text-xs font-bold text-slate-800 uppercase tracking-wide">
+                            {paymentMethod} KYC &amp; Accounts
+                          </span>
+                          <p className="text-[11px] text-slate-500">
+                            KYC verification is required before placing a {paymentMethod} order.
+                          </p>
+                        </div>
+                        {kycFormMode === null && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setKycDraft({
+                                id: '',
+                                methodType: paymentMethod,
+                                accountHolderName: '',
+                                panOrGst: '',
+                                upiId: '',
+                                bankName: '',
+                                accountNumber: '',
+                                ifscCode: '',
+                              });
+                              setKycFormMode('add');
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#5A010E] text-white px-2.5 py-1 text-[11px] font-semibold hover:bg-[#47010B] transition-colors shrink-0"
+                          >
+                            <Plus className="h-3 w-3" /> Add Account
+                          </button>
+                        )}
                       </div>
-                    ))}
-                  </div>
 
-                  {/* Payment Method */}
-                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 flex items-center justify-between text-xs">
-                    <span className="font-semibold text-emerald-800 flex items-center gap-1.5">
-                      <CheckCircle2 className="h-4 w-4" /> Payment Method
-                    </span>
-                    <span className="rounded-full bg-emerald-600 text-white px-2.5 py-0.5 text-[10px] font-bold">
-                      Cash on Delivery (COD)
-                    </span>
-                  </div>
+                      {kycFormMode !== null ? (
+                        <div className="space-y-2.5 rounded-xl border border-[#5A010E]/20 bg-white p-3">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-[#5A010E]">
+                              {kycFormMode === 'add'
+                                ? `Add ${paymentMethod} Account & Verify KYC`
+                                : `Edit ${paymentMethod} Account`}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setKycFormMode(null)}
+                              className="text-[11px] font-semibold text-slate-500 hover:text-slate-700"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="text-[11px] font-medium text-slate-700">
+                                Account Holder Name *
+                              </label>
+                              <input
+                                placeholder="Full name..."
+                                className="input-field mt-1 bg-white text-xs"
+                                value={kycDraft.accountHolderName}
+                                onChange={(e) =>
+                                  setKycDraft({ ...kycDraft, accountHolderName: e.target.value })
+                                }
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[11px] font-medium text-slate-700">
+                                KYC PAN / GST Number *
+                              </label>
+                              <input
+                                placeholder="e.g., ABCDE1234F"
+                                className="input-field mt-1 bg-white text-xs uppercase font-mono"
+                                value={kycDraft.panOrGst}
+                                onChange={(e) =>
+                                  setKycDraft({ ...kycDraft, panOrGst: e.target.value.toUpperCase() })
+                                }
+                              />
+                            </div>
+                          </div>
+
+                          {paymentMethod === 'UPI' ? (
+                            <div>
+                              <label className="text-[11px] font-medium text-slate-700">UPI ID *</label>
+                              <input
+                                placeholder="e.g., shopname@okaxis"
+                                className="input-field mt-1 bg-white text-xs"
+                                value={kycDraft.upiId}
+                                onChange={(e) => setKycDraft({ ...kycDraft, upiId: e.target.value })}
+                              />
+                            </div>
+                          ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                              <div>
+                                <label className="text-[11px] font-medium text-slate-700">Bank Name *</label>
+                                <input
+                                  placeholder="e.g., HDFC Bank"
+                                  className="input-field mt-1 bg-white text-xs"
+                                  value={kycDraft.bankName}
+                                  onChange={(e) => setKycDraft({ ...kycDraft, bankName: e.target.value })}
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[11px] font-medium text-slate-700">Account No. *</label>
+                                <input
+                                  placeholder="Account number"
+                                  className="input-field mt-1 bg-white text-xs font-mono"
+                                  value={kycDraft.accountNumber}
+                                  onChange={(e) =>
+                                    setKycDraft({ ...kycDraft, accountNumber: e.target.value })
+                                  }
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[11px] font-medium text-slate-700">IFSC Code *</label>
+                                <input
+                                  placeholder="e.g., HDFC0001234"
+                                  className="input-field mt-1 bg-white text-xs uppercase font-mono"
+                                  value={kycDraft.ifscCode}
+                                  onChange={(e) =>
+                                    setKycDraft({ ...kycDraft, ifscCode: e.target.value.toUpperCase() })
+                                  }
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          <div className="flex justify-end gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => setKycFormMode(null)}
+                              className="btn-secondary py-1.5 px-3 text-xs"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!kycDraft.accountHolderName.trim() || !kycDraft.panOrGst.trim()) {
+                                  setError('Account Holder Name and KYC PAN/GST Number are required.');
+                                  return;
+                                }
+                                if (paymentMethod === 'UPI' && !kycDraft.upiId.trim()) {
+                                  setError('Please enter a valid UPI ID.');
+                                  return;
+                                }
+                                if (
+                                  paymentMethod === 'Net Banking' &&
+                                  (!kycDraft.bankName.trim() ||
+                                    !kycDraft.accountNumber.trim() ||
+                                    !kycDraft.ifscCode.trim())
+                                ) {
+                                  setError('Bank Name, Account Number, and IFSC Code are required.');
+                                  return;
+                                }
+                                setError('');
+                                if (kycFormMode === 'add') {
+                                  const newId = `kyc_${Date.now()}`;
+                                  const newAcc = {
+                                    ...kycDraft,
+                                    id: newId,
+                                    methodType: paymentMethod,
+                                    accountHolderName: kycDraft.accountHolderName.trim(),
+                                    panOrGst: kycDraft.panOrGst.trim().toUpperCase(),
+                                    upiId: kycDraft.upiId.trim(),
+                                    bankName: kycDraft.bankName.trim(),
+                                    accountNumber: kycDraft.accountNumber.trim(),
+                                    ifscCode: kycDraft.ifscCode.trim().toUpperCase(),
+                                    kycVerified: true,
+                                  };
+                                  persistKycAccounts([...kycAccounts, newAcc], newId);
+                                } else {
+                                  const updated = kycAccounts.map((a) =>
+                                    a.id === kycDraft.id
+                                      ? {
+                                          ...a,
+                                          accountHolderName: kycDraft.accountHolderName.trim(),
+                                          panOrGst: kycDraft.panOrGst.trim().toUpperCase(),
+                                          upiId: kycDraft.upiId.trim(),
+                                          bankName: kycDraft.bankName.trim(),
+                                          accountNumber: kycDraft.accountNumber.trim(),
+                                          ifscCode: kycDraft.ifscCode.trim().toUpperCase(),
+                                          kycVerified: true,
+                                        }
+                                      : a
+                                  );
+                                  persistKycAccounts(updated, kycDraft.id);
+                                }
+                                setKycFormMode(null);
+                              }}
+                              className="btn-primary py-1.5 px-4 text-xs"
+                            >
+                              Verify KYC &amp; Save
+                            </button>
+                          </div>
+                        </div>
+                      ) : methodAccounts.length > 0 ? (
+                        <div className="space-y-2 max-h-40 overflow-y-auto pr-0.5">
+                          {methodAccounts.map((acc) => {
+                            const isSelected = activeKycAccount?.id === acc.id;
+                            return (
+                              <div
+                                key={acc.id}
+                                onClick={() => setSelectedKycAccountId(acc.id)}
+                                className={`cursor-pointer rounded-xl border p-2.5 transition-all flex items-start justify-between gap-2 ${
+                                  isSelected
+                                    ? 'border-[#5A010E] bg-white shadow-xs ring-1 ring-[#5A010E]/20'
+                                    : 'border-slate-200 bg-white/80 hover:border-slate-300'
+                                }`}
+                              >
+                                <div className="flex items-start gap-2.5 min-w-0">
+                                  <input
+                                    type="radio"
+                                    name="selectedKycAccount"
+                                    checked={isSelected}
+                                    onChange={() => setSelectedKycAccountId(acc.id)}
+                                    className="mt-1 accent-[#5A010E] shrink-0"
+                                  />
+                                  <div className="text-xs text-slate-700 space-y-0.5 min-w-0">
+                                    <p className="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                                      <span>{acc.accountHolderName}</span>
+                                      <span className="rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">
+                                        KYC Verified
+                                      </span>
+                                    </p>
+                                    <p className="text-[11px] text-slate-500 font-mono">
+                                      PAN/GST: {acc.panOrGst}
+                                    </p>
+                                    {acc.methodType === 'UPI' ? (
+                                      <p className="text-[11px] font-semibold text-[#5A010E]">
+                                        UPI: {acc.upiId}
+                                      </p>
+                                    ) : (
+                                      <p className="text-[11px] font-semibold text-[#5A010E]">
+                                        {acc.bankName} • A/C: {acc.accountNumber} • {acc.ifscCode}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div
+                                  className="flex items-center gap-1 shrink-0"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setKycDraft(acc);
+                                      setKycFormMode('edit');
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                                  >
+                                    <Edit2 className="h-3 w-3 text-[#5A010E]" /> Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const remaining = kycAccounts.filter((a) => a.id !== acc.id);
+                                      const nextId =
+                                        acc.id === selectedKycAccountId
+                                          ? remaining.find((a) => a.methodType === paymentMethod)?.id || null
+                                          : selectedKycAccountId;
+                                      persistKycAccounts(remaining, nextId);
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50"
+                                  >
+                                    <Trash2 className="h-3 w-3" /> Delete
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-amber-800 bg-white/80 rounded-lg border border-amber-200 px-3 py-2">
+                          No {paymentMethod} KYC account added yet. Click <strong>+ Add Account</strong> to complete KYC before placing your order.
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   {/* Delivery Location Section: Saved locations list + Add Location + Edit/Delete */}
                   <div className="rounded-xl border border-slate-200 p-3.5 space-y-3 bg-[#FAF6F0]/40">
@@ -1130,19 +1561,82 @@ export default function StorePage() {
                     )}
                   </div>
 
-                  <div>
-                    <label className="text-xs font-medium text-slate-700">Order Notes (Optional)</label>
+                  <div className="card p-4 sm:p-5">
+                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wide block">
+                      Order Notes (Optional)
+                    </label>
                     <input
                       placeholder="Any special instruction..."
-                      className="input-field mt-1"
+                      className="input-field mt-2"
                       value={deliveryForm.notes}
                       onChange={(e) => setDeliveryForm({ ...deliveryForm, notes: e.target.value })}
                     />
                   </div>
+                </div>
 
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-sm font-bold text-slate-900">
-                    <span>Total Payable (COD)</span>
-                    <span className="text-lg text-[#5A010E]">₹{cartTotal.toLocaleString('en-IN')}</span>
+                {/* Right Column: Order Summary & Price Breakdown */}
+                <div className="lg:col-span-5 card p-5 space-y-4 border-[#5A010E]/20 shadow-sm lg:sticky lg:top-4">
+                  <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <h3 className="text-sm font-bold text-slate-900">Price &amp; Order Summary</h3>
+                    <span className="rounded-full bg-[#F2E6D4] px-2.5 py-0.5 text-[11px] font-bold text-[#5A010E]">
+                      {cart.length} {cart.length === 1 ? 'item' : 'items'}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2.5 max-h-52 overflow-y-auto pr-1">
+                    {cart.map((item) => (
+                      <div
+                        key={item.id}
+                        className="rounded-xl bg-[#FAF6F0]/60 border border-slate-200/70 p-2.5 flex items-center justify-between gap-2.5 text-xs"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {item.image && (
+                            <img
+                              src={item.image}
+                              alt={item.name}
+                              className="h-10 w-10 rounded-lg object-cover border border-slate-200 bg-white shrink-0"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-900 truncate">{item.name}</p>
+                            <p className="text-[11px] text-slate-500">
+                              ₹{item.price.toLocaleString('en-IN')} × {item.quantity.toLocaleString('en-IN')}
+                            </p>
+                          </div>
+                        </div>
+                        <span className="font-bold text-[#5A010E] shrink-0">
+                          ₹{(item.price * item.quantity).toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 p-3 bg-slate-50/70 flex items-center justify-between gap-3">
+                    <label className="text-xs font-bold text-slate-700">GST (%)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={28}
+                      step="0.5"
+                      value={gstPercent}
+                      onChange={(e) => setGstPercent(e.target.value)}
+                      className="input-field h-8 w-24 text-center bg-white text-xs font-bold text-[#5A010E]"
+                    />
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-100 space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between text-slate-600">
+                      <span>Subtotal</span>
+                      <span className="font-semibold">₹{cartTotal.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-slate-600">
+                      <span>GST ({cleanGstPercent}%)</span>
+                      <span className="font-semibold">₹{gstAmount.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-sm font-bold text-slate-900 pt-2 border-t border-slate-100">
+                      <span>Total Payable ({paymentMethod})</span>
+                      <span className="text-lg text-[#5A010E]">₹{grandTotal.toLocaleString('en-IN')}</span>
+                    </div>
                   </div>
 
                   <button
@@ -1151,12 +1645,12 @@ export default function StorePage() {
                     className="btn-primary w-full justify-center py-2.5"
                   >
                     <Truck className="h-4 w-4" />
-                    {placingOrder ? 'Placing COD Order...' : 'Place COD Order'}
+                    {placingOrder ? `Placing ${paymentMethod} Order...` : `Place ${paymentMethod} Order`}
                   </button>
-                </form>
-              </div>
-            </div>
-          )}
+                </div>
+              </form>
+            )}
+          </div>
         </div>
       ) : (
         /* My Orders Tab - Flipkart-style List */

@@ -160,7 +160,7 @@ export default function SuperAdminStoreOrders() {
       if (!res.isConfirmed) return;
       adminNote = res.value || '';
     } else {
-      const label = nextStatus === 'accepted' ? 'Accept' : 'Mark Delivered';
+      const label = nextStatus === 'accepted' ? 'Accept' : 'Delivered';
       const res = await Swal.fire({
         title: `${label} Order ${order.orderNumber}?`,
         text: `${order.businessName || order.clientId?.businessName} — ₹${Number(order.totalAmount || 0).toLocaleString('en-IN')} (COD)`,
@@ -522,7 +522,7 @@ export default function SuperAdminStoreOrders() {
                         onClick={() => handleUpdateStatus(ord, 'completed')}
                         className="btn-primary py-1.5 px-3 text-xs"
                       >
-                        <PackageCheck className="h-3.5 w-3.5" /> Mark Delivered
+                        <PackageCheck className="h-3.5 w-3.5" /> Delivered
                       </button>
                     )}
                   </div>

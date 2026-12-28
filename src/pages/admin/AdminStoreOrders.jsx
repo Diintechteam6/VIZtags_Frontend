@@ -43,7 +43,7 @@ export default function AdminStoreOrders() {
       if (!res.isConfirmed) return;
       adminNote = res.value || '';
     } else {
-      const label = nextStatus === 'accepted' ? 'Accept' : 'Mark Delivered';
+      const label = nextStatus === 'accepted' ? 'Accept' : 'Delivered';
       const res = await Swal.fire({
         title: `${label} Order ${order.orderNumber}?`,
         text: `${order.businessName || order.clientId?.businessName} — ₹${Number(order.totalAmount || 0).toLocaleString('en-IN')} (COD)`,

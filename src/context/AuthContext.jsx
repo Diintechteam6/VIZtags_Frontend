@@ -48,10 +48,14 @@ export function AuthProvider({ children }) {
         try {
           const { data } = await api.get('/auth/me', {
             _panelRole: role,
-            _skipRefresh: true,
-            headers: { Authorization: `Bearer ${token}` },
           });
           if (data.user && data.user.role === role) {
+            if (data.accessToken) {
+              localStorage.setItem(TOKEN_KEYS[role].access, data.accessToken);
+            }
+            if (data.refreshToken) {
+              localStorage.setItem(TOKEN_KEYS[role].refresh, data.refreshToken);
+            }
             localStorage.setItem(TOKEN_KEYS[role].user, JSON.stringify(data.user));
             setSessions((prev) => ({ ...prev, [role]: data.user }));
 

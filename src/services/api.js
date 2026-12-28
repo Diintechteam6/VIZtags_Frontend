@@ -70,6 +70,8 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+const refreshPromises = {};
+
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
@@ -82,14 +84,25 @@ api.interceptors.response.use(
 
       if (refreshToken) {
         try {
-          const { data } = await axios.post(`${API_URL}/auth/refresh`, { refreshToken });
-          localStorage.setItem(keys.access, data.accessToken);
-          localStorage.setItem(keys.refresh, data.refreshToken);
-          originalRequest.headers.Authorization = `Bearer ${data.accessToken}`;
+          if (!refreshPromises[role]) {
+            refreshPromises[role] = axios
+              .post(`${API_URL}/auth/refresh`, { refreshToken })
+              .then((res) => {
+                localStorage.setItem(keys.access, res.data.accessToken);
+                localStorage.setItem(keys.refresh, res.data.refreshToken);
+                return res.data.accessToken;
+              })
+              .finally(() => {
+                delete refreshPromises[role];
+              });
+          }
+          const newAccessToken = await refreshPromises[role];
+          originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
           return api(originalRequest);
         } catch {
           localStorage.removeItem(keys.access);
           localStorage.removeItem(keys.refresh);
+          localStorage.removeItem(keys.user);
           window.location.href = `/${role}/login`;
         }
       }

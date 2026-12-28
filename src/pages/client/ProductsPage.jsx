@@ -6,6 +6,19 @@ import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal, Pagination } from
 import { confirmAction } from '../../utils/confirmDialog';
 import { Plus, Search, FolderPlus, Edit2, QrCode, Printer, SlidersHorizontal, Trash2, ImagePlus, X, Package, Eye } from 'lucide-react';
 
+const DEFAULT_STORE_TAG_TYPES = [
+  { name: 'Barcode RFID Adhesive Tag', image: '/store/barcode-rfid-tag.jpg' },
+  { name: 'UHF Saree & Apparel Hang Tag', image: '/store/tag-hang.jpg' },
+  { name: 'UHF Thermal Adhesive Sticker Roll (50x25mm)', image: '/store/tag-roll.jpg' },
+  { name: 'UHF Warehouse / Carton Label Roll (75x50mm)', image: '/store/tag-roll.jpg' },
+  { name: 'Jewellery Flag RFID Tag', image: '/store/tag-jewellery-flag.jpg' },
+  { name: 'Ring & Earring Loop Jewellery RFID Tag', image: '/store/tag-jewellery-loop.jpg' },
+  { name: 'Wash Care Satin Fabric RFID Tag', image: '/store/tag-wash-care.jpg' },
+  { name: 'Anti-Theft Hard Pin RFID Tag (EAS + UHF)', image: '/store/tag-hard-pin.jpg' },
+  { name: 'On-Metal Rugged UHF RFID Tag', image: '/store/tag-on-metal.jpg' },
+  { name: 'HF / NFC Smart Tag Pack', image: '/store/tag-hf-nfc.jpg' },
+];
+
 function fileToCompressedProductImage(file) {
   return new Promise((resolve, reject) => {
     if (!file.type.startsWith('image/')) {
@@ -41,6 +54,7 @@ export default function ProductsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  const [createdFilter, setCreatedFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [sortBy, setSortBy] = useState('newest');
   const [showFilters, setShowFilters] = useState(false);
@@ -52,7 +66,8 @@ export default function ProductsPage() {
   const [skuManuallyEdited, setSkuManuallyEdited] = useState(false);
   const [openActionId, setOpenActionId] = useState(null);
   const [qrProduct, setQrProduct] = useState(null);
-  const [labelSize, setLabelSize] = useState('50x25mm');
+  const [storeTagTypes, setStoreTagTypes] = useState(DEFAULT_STORE_TAG_TYPES);
+  const [labelSize, setLabelSize] = useState(DEFAULT_STORE_TAG_TYPES[0].name);
   const [detailProduct, setDetailProduct] = useState(null);
   const [selectedDetailEpcs, setSelectedDetailEpcs] = useState([]);
 
@@ -83,9 +98,33 @@ export default function ProductsPage() {
     setLoading(true);
     setError('');
     try {
-      const [pRes, cRes] = await Promise.all([api.get('/products'), api.get('/categories')]);
+      const [pRes, cRes, storeRes] = await Promise.all([
+        api.get('/products'),
+        api.get('/categories'),
+        api.get('/store/products').catch(() => null),
+      ]);
       setProducts(pRes.data.products);
       setCategories(cRes.data.categories);
+      const storeProds = storeRes?.data?.products || [];
+      const tagOptions = storeProds
+        .filter((sp) => {
+          const cat = (sp.category || '').toLowerCase();
+          const name = (sp.name || '').toLowerCase();
+          const isGunOrRibbon = cat.includes('gun') || cat.includes('fastener') || cat.includes('ribbon') || name.includes('gun');
+          return !isGunOrRibbon && (cat.includes('tag') || cat.includes('label') || cat.includes('nfc'));
+        })
+        .map((sp) => ({ name: sp.name, image: sp.image || '/store/tag-hang.jpg' }))
+        .filter((t) => t.name);
+      if (tagOptions.length > 0) {
+        const seen = new Set();
+        const uniqueOpts = tagOptions.filter((t) => {
+          if (seen.has(t.name)) return false;
+          seen.add(t.name);
+          return true;
+        });
+        setStoreTagTypes(uniqueOpts);
+        setLabelSize((prev) => (seen.has(prev) ? prev : uniqueOpts[0].name));
+      }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load products');
     } finally {
@@ -316,7 +355,20 @@ export default function ProductsPage() {
         !categoryFilter ||
         p.categoryId?._id === categoryFilter ||
         p.subCategoryId?._id === categoryFilter;
-      return matchesSearch && matchesCat;
+      let matchesCreated = true;
+      if (createdFilter !== 'all' && p.createdAt) {
+        const createdTime = new Date(p.createdAt).getTime();
+        const now = new Date();
+        if (createdFilter === 'today') {
+          const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+          matchesCreated = createdTime >= startOfDay;
+        } else if (createdFilter === '7d') {
+          matchesCreated = createdTime >= now.getTime() - 7 * 24 * 60 * 60 * 1000;
+        } else if (createdFilter === '30d') {
+          matchesCreated = createdTime >= now.getTime() - 30 * 24 * 60 * 60 * 1000;
+        }
+      }
+      return matchesSearch && matchesCat && matchesCreated;
     })
     .sort((a, b) => {
       if (sortBy === 'name_asc') return a.productName.localeCompare(b.productName);
@@ -380,6 +432,19 @@ export default function ProductsPage() {
           />
         </div>
         <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 shrink-0">
+          <select
+            value={createdFilter}
+            onChange={(e) => {
+              setCreatedFilter(e.target.value);
+              setPage(1);
+            }}
+            className="input-field sm:w-40"
+          >
+            <option value="all">Created: All</option>
+            <option value="today">Created: Today</option>
+            <option value="7d">Last 7 Days</option>
+            <option value="30d">Last 30 Days</option>
+          </select>
           <select
             value={categoryFilter}
             onChange={(e) => {
@@ -574,10 +639,21 @@ export default function ProductsPage() {
                         <Package className="h-7 w-7" />
                       </div>
                     )}
-                    <div className="min-w-0">
+                    <div className="min-w-0 space-y-0.5">
                       <p className="font-semibold text-slate-900 whitespace-nowrap truncate max-w-[180px]">
                         {p.productName}
                       </p>
+                      {p.createdAt && (
+                        <p className="text-[11px] text-slate-400 whitespace-nowrap">
+                          {new Date(p.createdAt).toLocaleString('en-IN', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </td>
@@ -1230,13 +1306,14 @@ export default function ProductsPage() {
                   <select
                     value={labelSize}
                     onChange={(e) => setLabelSize(e.target.value)}
-                    className="input-field py-1.5 px-2.5 text-xs w-auto"
-                    title="Tag Size"
+                    className="input-field py-1.5 px-2.5 text-xs w-auto max-w-[230px]"
+                    title="Select Store Tag Type"
                   >
-                    <option value="50x25mm">50×25mm Standard</option>
-                    <option value="75x50mm">75×50mm Medium</option>
-                    <option value="100x50mm">100×50mm Large</option>
-                    <option value="Jewellery-Flag">Jewellery Flag</option>
+                    {storeTagTypes.map((tagOpt) => (
+                      <option key={tagOpt.name} value={tagOpt.name}>
+                        {tagOpt.name}
+                      </option>
+                    ))}
                   </select>
                   <span className="inline-flex items-center rounded-full bg-[#F2E6D4] px-3 py-1 text-xs font-bold text-[#5A010E] shrink-0">
                     {qrProduct.activeTags?.length || 0} {qrProduct.activeTags?.length === 1 ? 'Label' : 'Labels'}
@@ -1244,12 +1321,57 @@ export default function ProductsPage() {
                 </div>
               </div>
 
+              {/* Selected Store Tag Preview Strip (fixed card size, tag changes cleanly) */}
+              {(() => {
+                const selectedTagObj =
+                  storeTagTypes.find((t) => t.name === labelSize) || storeTagTypes[0];
+                return (
+                  <div className="flex items-center gap-2.5 rounded-xl bg-[#FAF6F0] border border-[#5A010E]/15 px-3 py-2">
+                    {selectedTagObj?.image && (
+                      <img
+                        src={selectedTagObj.image}
+                        alt={selectedTagObj.name}
+                        className="h-9 w-9 rounded-lg object-cover border border-slate-200 bg-white shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        Selected Print Tag
+                      </p>
+                      <p className="text-xs font-bold text-[#5A010E] truncate">
+                        {selectedTagObj?.name || labelSize}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              <style>{`
+                @media print {
+                  body * {
+                    visibility: hidden !important;
+                  }
+                  #rfid-tags-print-area,
+                  #rfid-tags-print-area * {
+                    visibility: visible !important;
+                  }
+                  #rfid-tags-print-area {
+                    position: fixed !important;
+                    left: 0 !important;
+                    top: 0 !important;
+                    width: 100% !important;
+                    max-height: none !important;
+                    overflow: visible !important;
+                    padding: 8px !important;
+                    background: #ffffff !important;
+                  }
+                }
+              `}</style>
               <div
+                id="rfid-tags-print-area"
                 className={`overflow-y-auto pr-1 ${
                   (qrProduct.activeTags?.length || 0) > 1
-                    ? labelSize === '100x50mm'
-                      ? 'grid grid-cols-1 sm:grid-cols-2 gap-3'
-                      : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'
+                    ? 'grid grid-cols-1 sm:grid-cols-2 gap-3'
                     : 'space-y-3'
                 }`}
               >
@@ -1257,59 +1379,129 @@ export default function ProductsPage() {
                   ? qrProduct.activeTags
                   : [{ _id: 'none', EPC: 'No Tag Assigned' }]
                 ).map((tag, idx, arr) => {
-                  const qrSize =
-                    labelSize === 'Jewellery-Flag'
-                      ? 72
-                      : labelSize === '75x50mm'
-                      ? 112
-                      : labelSize === '100x50mm'
-                      ? 128
-                      : 96;
+                  const lowerType = labelSize.toLowerCase();
+                  const qrValue = JSON.stringify({
+                    sku: qrProduct.SKU,
+                    name: qrProduct.productName,
+                    epc: tag.EPC,
+                    rack: qrProduct.rackLocation || '',
+                    price: qrProduct.sellingPrice || 0,
+                    tagType: labelSize,
+                  });
+                  const priceStr = `₹${Number(qrProduct.sellingPrice || 0).toLocaleString('en-IN')}`;
+                  const isJewellery =
+                    lowerType.includes('jewellery') || lowerType.includes('flag') || lowerType.includes('loop');
+                  const isBarcode = lowerType.includes('barcode');
+                  const isHangOrFabric =
+                    lowerType.includes('hang') || lowerType.includes('wash care') || lowerType.includes('fabric');
+                  const isCarton = lowerType.includes('carton') || lowerType.includes('warehouse');
+
+                  if (isJewellery) {
+                    /* Compact Flag / Loop Tag Layout: small QR on left flag + details on right */
+                    return (
+                      <div
+                        key={tag._id || idx}
+                        className="rounded-xl border border-dashed border-[#5A010E]/35 bg-[#FAF6F0] p-2.5 flex items-center gap-2.5"
+                      >
+                        <div className="bg-white p-1.5 rounded-lg border border-slate-200 shrink-0">
+                          <QRCodeSVG value={qrValue} size={56} />
+                        </div>
+                        <div className="flex-1 min-w-0 text-left space-y-0.5">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[10px] font-bold text-[#5A010E] bg-[#F2E6D4] px-1.5 py-0.5 rounded">
+                              {arr.length > 1 ? `#${idx + 1}` : qrProduct.SKU}
+                            </span>
+                            <span className="text-xs font-extrabold text-slate-900">{priceStr}</span>
+                          </div>
+                          <p className="text-[11px] font-bold text-slate-900 truncate">{qrProduct.productName}</p>
+                          <p className="font-mono text-[9px] text-slate-600 truncate">{tag.EPC}</p>
+                        </div>
+                        <div className="w-5 h-1.5 rounded-full bg-slate-300/80 shrink-0" title="Tag Tail / Loop" />
+                      </div>
+                    );
+                  }
+
+                  if (isBarcode) {
+                    /* Horizontal Barcode + QR Sticker Layout */
+                    return (
+                      <div
+                        key={tag._id || idx}
+                        className="rounded-xl border border-slate-300 bg-white p-3 flex items-center gap-3 shadow-2xs"
+                      >
+                        <div className="p-1 rounded-md border border-slate-200 shrink-0">
+                          <QRCodeSVG value={qrValue} size={64} />
+                        </div>
+                        <div className="flex-1 min-w-0 text-left space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-slate-900 truncate">{qrProduct.productName}</p>
+                            <span className="text-xs font-extrabold text-[#5A010E] shrink-0">{priceStr}</span>
+                          </div>
+                          <p className="text-[10px] text-slate-500">
+                            SKU: {qrProduct.SKU}
+                            {qrProduct.rackLocation ? ` • ${qrProduct.rackLocation}` : ''}
+                          </p>
+                          <div className="h-3.5 w-full rounded-sm bg-[repeating-linear-gradient(90deg,#1e293b_0px,#1e293b_2px,transparent_2px,transparent_4px)] opacity-80" />
+                          <p className="font-mono text-[9px] text-slate-600 truncate">{tag.EPC}</p>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (isHangOrFabric) {
+                    /* Vertical Hang Tag / Satin Fabric Tag with Eyelet Hole */
+                    return (
+                      <div
+                        key={tag._id || idx}
+                        className="rounded-xl border border-dashed border-[#5A010E]/35 bg-[#FAF6F0] p-3 flex flex-col items-center text-center gap-2 max-w-[220px] mx-auto w-full"
+                      >
+                        <div className="h-3 w-3 rounded-full border-2 border-[#5A010E]/40 bg-white" title="Tag Hole" />
+                        <div className="w-full flex items-center justify-between text-[10px]">
+                          <span className="font-bold text-[#5A010E]">{qrProduct.SKU}</span>
+                          <span className="font-extrabold text-slate-900 text-xs">{priceStr}</span>
+                        </div>
+                        <div className="bg-white p-1.5 rounded-lg border border-slate-200">
+                          <QRCodeSVG value={qrValue} size={76} />
+                        </div>
+                        <p className="font-bold text-xs text-slate-900 truncate w-full">{qrProduct.productName}</p>
+                        {qrProduct.rackLocation && (
+                          <p className="text-[10px] font-semibold text-[#5A010E] truncate w-full">
+                            {qrProduct.rackLocation}
+                          </p>
+                        )}
+                        <p className="font-mono text-[9px] bg-white border border-slate-200 rounded px-1.5 py-0.5 text-slate-700 w-full truncate">
+                          {tag.EPC}
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  /* Standard Horizontal Sticker / Carton / On-Metal / NFC Label Layout */
                   return (
-                  <div
-                    key={tag._id || idx}
-                    className={`rounded-xl border border-dashed border-[#5A010E]/30 bg-[#FAF6F0] flex flex-col items-center text-center gap-2.5 ${
-                      labelSize === 'Jewellery-Flag' ? 'p-2.5' : labelSize === '100x50mm' ? 'p-5' : 'p-3.5'
-                    }`}
-                  >
-                    <div className="w-full flex items-center justify-between text-[10px]">
-                      {arr.length > 1 ? (
-                        <span className="rounded-full bg-[#5A010E] px-2 py-0.5 font-bold text-[#F5C542]">
-                          Piece {idx + 1}/{arr.length}
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-[#5A010E] px-2 py-0.5 font-bold text-[#F5C542]">
-                          {labelSize}
-                        </span>
-                      )}
-                      <span className="font-bold text-slate-900 text-xs">
-                        ₹{Number(qrProduct.sellingPrice || 0).toLocaleString('en-IN')}
-                      </span>
+                    <div
+                      key={tag._id || idx}
+                      className="rounded-xl border border-dashed border-[#5A010E]/35 bg-[#FAF6F0] p-3 flex items-center gap-3"
+                    >
+                      <div className="bg-white p-1.5 rounded-lg border border-slate-200 shrink-0">
+                        <QRCodeSVG value={qrValue} size={isCarton ? 84 : 72} />
+                      </div>
+                      <div className="flex-1 min-w-0 text-left space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="rounded-full bg-[#5A010E] px-2 py-0.5 text-[10px] font-bold text-[#F5C542]">
+                            {arr.length > 1 ? `Piece ${idx + 1}/${arr.length}` : qrProduct.SKU}
+                          </span>
+                          <span className="font-extrabold text-slate-900 text-xs">{priceStr}</span>
+                        </div>
+                        <p className="font-bold text-xs text-slate-900 truncate">{qrProduct.productName}</p>
+                        {qrProduct.rackLocation && (
+                          <p className="text-[10px] font-semibold text-[#5A010E] truncate">
+                            {qrProduct.rackLocation}
+                          </p>
+                        )}
+                        <p className="font-mono text-[9px] bg-white border border-slate-200 rounded px-1.5 py-0.5 text-slate-700 truncate">
+                          {tag.EPC}
+                        </p>
+                      </div>
                     </div>
-
-                    <div className="bg-white p-2 rounded-lg border border-slate-200/80 shadow-xs">
-                      <QRCodeSVG
-                        value={JSON.stringify({
-                          sku: qrProduct.SKU,
-                          name: qrProduct.productName,
-                          epc: tag.EPC,
-                          rack: qrProduct.rackLocation || '',
-                          price: qrProduct.sellingPrice || 0,
-                        })}
-                        size={qrSize}
-                      />
-                    </div>
-
-                    <div className="w-full space-y-1">
-                      <p className="font-bold text-xs text-slate-900 truncate">{qrProduct.productName}</p>
-                      {qrProduct.rackLocation && (
-                        <p className="text-[10px] font-semibold text-[#5A010E] truncate">{qrProduct.rackLocation}</p>
-                      )}
-                      <p className="font-mono text-[10px] bg-white border border-slate-200 rounded-md px-2 py-1 text-slate-700 break-all">
-                        {tag.EPC}
-                      </p>
-                    </div>
-                  </div>
                   );
                 })}
               </div>

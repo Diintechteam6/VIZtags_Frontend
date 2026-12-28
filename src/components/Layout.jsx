@@ -182,7 +182,10 @@ export default function Layout({ children }) {
   const navItems = navByRole[user?.role] || [];
   const footerNavItems = [{ to: settingsRoute, label: 'Settings', icon: Settings }];
   const activeNavItem = [...navItems, ...footerNavItems].find(
-    (item) => !item.divider && item.to === location.pathname
+    (item) =>
+      !item.divider &&
+      (item.to === location.pathname ||
+        (item.to === '/client/store' && location.pathname.startsWith('/client/store')))
   );
   const headerTitle = activeNavItem?.label || 'Dashboard';
 
@@ -302,7 +305,9 @@ export default function Layout({ children }) {
               );
             }
             const Icon = item.icon;
-            const active = location.pathname === item.to;
+            const active =
+              location.pathname === item.to ||
+              (item.to === '/client/store' && location.pathname.startsWith('/client/store'));
             return (
               <Link
                 key={item.to}
@@ -339,7 +344,9 @@ export default function Layout({ children }) {
         <div className="px-3 py-3 border-t border-white/10 shrink-0">
           {footerNavItems.map((item) => {
             const Icon = item.icon;
-            const active = location.pathname === item.to;
+            const active =
+              location.pathname === item.to ||
+              (item.to === '/client/store' && location.pathname.startsWith('/client/store'));
             return (
               <Link
                 key={item.to}

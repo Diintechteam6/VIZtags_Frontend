@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert } from '../../components/Common';
-import { Bell, Send, Inbox, Check } from 'lucide-react';
+import { Bell, Send, Inbox, Check, Plus, X } from 'lucide-react';
 
 export default function SuperAdminNotifications() {
   const [inbox, setInbox] = useState([]);
@@ -12,6 +13,7 @@ export default function SuperAdminNotifications() {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [tab, setTab] = useState('inbox');
+  const [showSendModal, setShowSendModal] = useState(false);
   const [form, setForm] = useState({
     recipientType: 'all_clients',
     recipientId: '',
@@ -50,6 +52,7 @@ export default function SuperAdminNotifications() {
       const { data } = await api.post('/superadmin/notifications', form);
       setSuccessMsg(`Notification sent to ${data.count} recipient(s).`);
       setForm({ recipientType: 'all_clients', recipientId: '', title: '', message: '' });
+      setShowSendModal(false);
       loadData();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to send notification');
@@ -70,8 +73,17 @@ export default function SuperAdminNotifications() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Notifications</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Notifications</h1>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowSendModal(true)}
+          className="btn-primary text-xs sm:text-sm"
+        >
+          <Plus className="h-4 w-4" /> Send Notification
+        </button>
       </div>
 
       <ErrorAlert message={error} onClose={() => setError('')} />
@@ -81,98 +93,8 @@ export default function SuperAdminNotifications() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Send Notification Form */}
-        <div className="card p-5 space-y-4">
-          <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-            <Send className="h-4 w-4 text-[#5A010E]" />
-            <h2 className="text-base font-bold text-slate-900">Send Notification</h2>
-          </div>
-          <form onSubmit={handleSend} className="space-y-3">
-            <div>
-              <label className="text-xs font-medium text-slate-700">Send To</label>
-              <select
-                className="input-field mt-1"
-                value={form.recipientType}
-                onChange={(e) => setForm({ ...form, recipientType: e.target.value, recipientId: '' })}
-              >
-                <option value="all_clients">All Clients</option>
-                <option value="specific_client">Specific Client</option>
-                <option value="all_admins">All Admins</option>
-                <option value="specific_admin">Specific Admin</option>
-                <option value="all">All Admins & Clients</option>
-              </select>
-            </div>
-
-            {form.recipientType === 'specific_admin' && (
-              <div>
-                <label className="text-xs font-medium text-slate-700">Select Admin *</label>
-                <select
-                  required
-                  className="input-field mt-1"
-                  value={form.recipientId}
-                  onChange={(e) => setForm({ ...form, recipientId: e.target.value })}
-                >
-                  <option value="">-- Choose Admin --</option>
-                  {admins.map((a) => (
-                    <option key={a._id} value={a._id}>
-                      {a.name}{a.city ? ` (${a.city})` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {form.recipientType === 'specific_client' && (
-              <div>
-                <label className="text-xs font-medium text-slate-700">Select Client *</label>
-                <select
-                  required
-                  className="input-field mt-1"
-                  value={form.recipientId}
-                  onChange={(e) => setForm({ ...form, recipientId: e.target.value })}
-                >
-                  <option value="">-- Choose Client --</option>
-                  {clients.map((c) => (
-                    <option key={c._id} value={c._id}>
-                      {c.businessName}{c.city ? ` (${c.city})` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div>
-              <label className="text-xs font-medium text-slate-700">Title *</label>
-              <input
-                required
-                placeholder="Notification title..."
-                className="input-field mt-1"
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-medium text-slate-700">Message *</label>
-              <textarea
-                required
-                rows={3}
-                placeholder="Write your message..."
-                className="input-field mt-1"
-                value={form.message}
-                onChange={(e) => setForm({ ...form, message: e.target.value })}
-              />
-            </div>
-
-            <button type="submit" className="btn-primary w-full justify-center">
-              <Send className="h-4 w-4" /> Send Notification
-            </button>
-          </form>
-        </div>
-
-        {/* Inbox & Sent */}
-        <div className="lg:col-span-2 card overflow-hidden">
+      {/* Full-Width Inbox & Sent */}
+      <div className="card overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-200 flex items-center gap-2">
             <button
               type="button"
@@ -240,9 +162,128 @@ export default function SuperAdminNotifications() {
             ) : (
               <div className="p-8 text-center text-sm text-slate-500">No sent notifications yet.</div>
             )}
-          </div>
         </div>
       </div>
+
+      {/* Send Notification Modal */}
+      {showSendModal &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 backdrop-blur-[2px] p-4"
+            onClick={() => setShowSendModal(false)}
+          >
+            <div
+              className="bg-white rounded-2xl border border-[#5A010E]/15 shadow-2xl w-full max-w-md p-5 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div className="flex items-center gap-2">
+                  <Send className="h-4 w-4 text-[#5A010E]" />
+                  <h2 className="text-base font-bold text-slate-900">Send Notification</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowSendModal(false)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSend} className="space-y-3">
+                <div>
+                  <label className="text-xs font-medium text-slate-700">Send To</label>
+                  <select
+                    className="input-field mt-1"
+                    value={form.recipientType}
+                    onChange={(e) => setForm({ ...form, recipientType: e.target.value, recipientId: '' })}
+                  >
+                    <option value="all_clients">All Clients</option>
+                    <option value="specific_client">Specific Client</option>
+                    <option value="all_admins">All Admins</option>
+                    <option value="specific_admin">Specific Admin</option>
+                    <option value="all">All Admins & Clients</option>
+                  </select>
+                </div>
+
+                {form.recipientType === 'specific_admin' && (
+                  <div>
+                    <label className="text-xs font-medium text-slate-700">Select Admin *</label>
+                    <select
+                      required
+                      className="input-field mt-1"
+                      value={form.recipientId}
+                      onChange={(e) => setForm({ ...form, recipientId: e.target.value })}
+                    >
+                      <option value="">-- Choose Admin --</option>
+                      {admins.map((a) => (
+                        <option key={a._id} value={a._id}>
+                          {a.name}{a.city ? ` (${a.city})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {form.recipientType === 'specific_client' && (
+                  <div>
+                    <label className="text-xs font-medium text-slate-700">Select Client *</label>
+                    <select
+                      required
+                      className="input-field mt-1"
+                      value={form.recipientId}
+                      onChange={(e) => setForm({ ...form, recipientId: e.target.value })}
+                    >
+                      <option value="">-- Choose Client --</option>
+                      {clients.map((c) => (
+                        <option key={c._id} value={c._id}>
+                          {c.businessName}{c.city ? ` (${c.city})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label className="text-xs font-medium text-slate-700">Title *</label>
+                  <input
+                    required
+                    placeholder="Notification title..."
+                    className="input-field mt-1"
+                    value={form.title}
+                    onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-medium text-slate-700">Message *</label>
+                  <textarea
+                    required
+                    rows={3}
+                    placeholder="Write your message..."
+                    className="input-field mt-1"
+                    value={form.message}
+                    onChange={(e) => setForm({ ...form, message: e.target.value })}
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowSendModal(false)}
+                    className="btn-secondary py-2 px-4 text-xs"
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn-primary py-2 px-5 text-xs">
+                    <Send className="h-3.5 w-3.5" /> Send Notification
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
