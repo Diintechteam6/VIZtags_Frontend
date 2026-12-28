@@ -1,13 +1,51 @@
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Loader2, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import Swal from 'sweetalert2';
 
 export function LoadingSpinner({ text = 'Loading...' }) {
   return (
-    <div className="flex flex-col items-center justify-center py-12 text-slate-500">
-      <Loader2 className="h-8 w-8 animate-spin text-[#5A010E] mb-2" />
-      <p className="text-sm">{text}</p>
+    <div className="w-full space-y-5 py-4 animate-pulse" aria-label={text}>
+      {/* Top header skeleton */}
+      <div className="flex items-center justify-between gap-4">
+        <div className="h-7 w-40 rounded-lg bg-slate-200/80" />
+        <div className="h-9 w-28 rounded-xl bg-slate-200/70" />
+      </div>
+
+      {/* Summary cards skeleton */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="rounded-2xl border border-slate-200/70 bg-white p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="h-3 w-20 rounded bg-slate-200/80" />
+              <div className="h-8 w-8 rounded-xl bg-[#F2E6D4]/70" />
+            </div>
+            <div className="h-6 w-16 rounded-md bg-slate-200/90" />
+          </div>
+        ))}
+      </div>
+
+      {/* Search & table/list skeleton */}
+      <div className="rounded-2xl border border-slate-200/70 bg-white overflow-hidden">
+        <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-3">
+          <div className="h-9 w-full max-w-xs rounded-xl bg-slate-200/70" />
+          <div className="h-9 w-28 rounded-xl bg-slate-200/70 hidden sm:block" />
+        </div>
+        <div className="divide-y divide-slate-100">
+          {[0, 1, 2, 3, 4].map((row) => (
+            <div key={row} className="p-4 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 flex-1 min-w-0">
+                <div className="h-11 w-11 rounded-xl bg-slate-200/80 shrink-0" />
+                <div className="space-y-2 flex-1 max-w-md">
+                  <div className="h-3.5 w-3/4 rounded bg-slate-200/90" />
+                  <div className="h-2.5 w-1/2 rounded bg-slate-200/70" />
+                </div>
+              </div>
+              <div className="h-6 w-20 rounded-full bg-slate-200/70 shrink-0" />
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

@@ -314,6 +314,26 @@ export default function StorePage() {
   const [placingOrder, setPlacingOrder] = useState(false);
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [orderSearch, setOrderSearch] = useState('');
+  const [detailOrder, setDetailOrder] = useState(null);
+  const [seenOrderTabs, setSeenOrderTabs] = useState(() => {
+    try {
+      const raw = localStorage.getItem('viztags_store_seen_order_tabs');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const markOrderTabRead = (key, count) => {
+    setSeenOrderTabs((prev) => {
+      const next = { ...prev, [key]: count };
+      try {
+        localStorage.setItem('viztags_store_seen_order_tabs', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
   const [gstPercent, setGstPercent] = useState(18);
   const [paymentMethod, setPaymentMethod] = useState('COD');
   const [showOrderModal, setShowOrderModal] = useState(false);
@@ -1655,9 +1675,9 @@ export default function StorePage() {
       ) : (
         /* My Orders Tab - Flipkart-style List */
         <div className="space-y-3">
-          {/* Search & Status Filter Bar */}
-          <div className="card p-3 sm:px-4 sm:py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="relative flex-1 max-w-md">
+          {/* Search & Status Filter Tabs Bar */}
+          <div className="card p-3 sm:px-4 sm:py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="relative w-full lg:w-72 shrink-0">
               <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -1667,17 +1687,46 @@ export default function StorePage() {
                 className="input-field h-9 pl-9 text-xs w-full"
               />
             </div>
-            <select
-              value={orderStatusFilter}
-              onChange={(e) => setOrderStatusFilter(e.target.value)}
-              className="input-field h-9 sm:w-44 text-xs font-medium bg-white"
-            >
-              <option value="all">All Orders ({orders.length})</option>
-              <option value="pending">Pending</option>
-              <option value="accepted">Accepted</option>
-              <option value="completed">Delivered</option>
-              <option value="rejected">Rejected</option>
-            </select>
+            <div className="flex items-center gap-2 overflow-x-auto pb-0.5 flex-nowrap">
+              {[
+                { key: 'all', label: 'All Orders', count: orders.length },
+                { key: 'pending', label: 'Pending', count: orders.filter((o) => o.status === 'pending').length },
+                { key: 'accepted', label: 'Accepted', count: orders.filter((o) => o.status === 'accepted').length },
+                { key: 'shipped', label: 'Shipped', count: orders.filter((o) => o.status === 'shipped').length },
+                { key: 'completed', label: 'Delivered', count: orders.filter((o) => o.status === 'completed').length },
+                { key: 'rejected', label: 'Rejected', count: orders.filter((o) => o.status === 'rejected').length },
+              ].map((st) => {
+                const active = orderStatusFilter === st.key;
+                const showBadge =
+                  st.count > 0 && (seenOrderTabs[st.key] === undefined || st.count > seenOrderTabs[st.key]);
+                return (
+                  <button
+                    key={st.key}
+                    type="button"
+                    onClick={() => {
+                      setOrderStatusFilter(st.key);
+                      markOrderTabRead(st.key, st.count);
+                    }}
+                    className={`rounded-full border px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors flex items-center gap-1.5 ${
+                      active
+                        ? 'bg-[#5A010E] border-[#5A010E] text-[#F2E6D4]'
+                        : 'bg-white border-slate-200 text-slate-700 hover:bg-[#FAF6F0]'
+                    }`}
+                  >
+                    <span>{st.label}</span>
+                    {showBadge && (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                          active ? 'bg-[#F5C542] text-[#5A010E]' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {st.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {(() => {
@@ -1726,8 +1775,14 @@ export default function StorePage() {
               accepted: {
                 dot: 'bg-blue-600',
                 label: 'Accepted',
-                sub: 'Confirmed • Ready for dispatch',
+                sub: 'Confirmed • Preparing for dispatch',
                 text: 'text-blue-700',
+              },
+              shipped: {
+                dot: 'bg-indigo-600',
+                label: 'Shipped',
+                sub: 'Dispatched • On the way',
+                text: 'text-indigo-700',
               },
               completed: {
                 dot: 'bg-emerald-600',
@@ -1753,9 +1808,10 @@ export default function StorePage() {
                   return (
                     <div
                       key={`${ord._id}-${idx}`}
-                      className="p-3.5 sm:px-5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FAF6F0]/35 transition-colors"
+                      onClick={() => setDetailOrder(ord)}
+                      className="cursor-pointer p-3.5 sm:px-5 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FAF6F0]/45 transition-colors"
                     >
-                      {/* Left: Product Image + Name + Order Meta */}
+                      {/* Left: Product Image + Name + Order ID + Date & Time */}
                       <div className="flex items-center gap-3.5 min-w-0 flex-1">
                         {catalogMatch?.image ? (
                           <img
@@ -1768,18 +1824,25 @@ export default function StorePage() {
                             <Package className="h-6 w-6" />
                           </div>
                         )}
-                        <div className="min-w-0 space-y-0.5">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-[11px] font-bold text-[#5A010E] bg-[#F2E6D4] px-2 py-0.5 rounded-md">
+                              {ord.orderNumber}
+                            </span>
+                            <span className="text-[11px] text-slate-500 font-medium">
+                              {new Date(ord.createdAt).toLocaleString('en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          </div>
                           <p className="text-sm font-bold text-slate-900 truncate">{it.name}</p>
-                          <p className="text-[11px] text-slate-500">
-                            <span className="font-mono font-semibold text-[#5A010E]">{ord.orderNumber}</span>
-                            {' • '}
-                            {it.category} • Qty: <strong className="text-slate-700">{it.quantity}</strong>
-                            {' • '}
-                            {ord.paymentMethod || 'COD'}
-                          </p>
-                          <p className="text-[11px] text-slate-400 truncate">
-                            Delivery: {ord.deliveryAddress}
-                            {ord.phone ? ` • ${ord.phone}` : ''}
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {it.category} • Qty: <strong className="text-slate-700">{it.quantity}</strong> •{' '}
+                            {ord.paymentMethod || 'COD'} • {ord.deliveryAddress}
                           </p>
                         </div>
                       </div>
@@ -1797,11 +1860,15 @@ export default function StorePage() {
                           <span className={`h-2.5 w-2.5 rounded-full ${meta.dot} shrink-0`} />
                           {meta.label}
                           {ord.status === 'completed'
-                            ? ` on ${new Date(ord.updatedAt || ord.createdAt).toLocaleDateString()}`
+                            ? ` on ${new Date(ord.deliveredAt || ord.updatedAt || ord.createdAt).toLocaleDateString('en-IN')}`
+                            : ord.estimatedDelivery && ord.status !== 'rejected'
+                            ? ` • Expected by ${new Date(ord.estimatedDelivery).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}`
                             : ''}
                         </p>
                         <p className="text-[11px] text-slate-500">
-                          {ord.adminNote ? ord.adminNote : meta.sub}
+                          {ord.trackingNumber
+                            ? `${ord.courierName || 'Courier'}: ${ord.trackingNumber}`
+                            : ord.adminNote || meta.sub}
                         </p>
                       </div>
                     </div>
@@ -1812,6 +1879,352 @@ export default function StorePage() {
           })()}
         </div>
       )}
+
+      {/* Order Full Details & Timeline Popup */}
+      {detailOrder &&
+        createPortal(
+          (() => {
+            const isRejected = detailOrder.status === 'rejected';
+            const stepIndex =
+              detailOrder.status === 'completed'
+                ? 3
+                : detailOrder.status === 'shipped'
+                ? 2
+                : detailOrder.status === 'accepted'
+                ? 1
+                : 0;
+            const steps = [
+              { key: 'pending', label: 'Order Placed', done: true, date: detailOrder.createdAt },
+              {
+                key: 'accepted',
+                label: 'Accepted',
+                done: stepIndex >= 1,
+                date: detailOrder.acceptedAt || detailOrder.processedAt,
+              },
+              {
+                key: 'shipped',
+                label: 'Shipped',
+                done: stepIndex >= 2,
+                date: detailOrder.shippedAt,
+              },
+              {
+                key: 'completed',
+                label: 'Delivered',
+                done: stepIndex >= 3,
+                date:
+                  detailOrder.deliveredAt ||
+                  (detailOrder.status === 'completed' ? detailOrder.updatedAt : null),
+              },
+            ];
+
+            const baseHistory =
+              Array.isArray(detailOrder.trackingHistory) && detailOrder.trackingHistory.length > 0
+                ? [...detailOrder.trackingHistory]
+                : [
+                    {
+                      status: 'pending',
+                      title: 'Order Placed',
+                      note: `Order submitted via ${detailOrder.paymentMethod || 'COD'}`,
+                      timestamp: detailOrder.createdAt,
+                    },
+                  ];
+
+            const hasStatus = (st) => baseHistory.some((ev) => ev.status === st);
+            if (stepIndex >= 1 && !hasStatus('accepted') && (detailOrder.acceptedAt || detailOrder.processedAt)) {
+              baseHistory.push({
+                status: 'accepted',
+                title: 'Order Accepted',
+                note: 'Confirmed by admin',
+                timestamp: detailOrder.acceptedAt || detailOrder.processedAt,
+              });
+            }
+            if (stepIndex >= 2 && !hasStatus('shipped') && detailOrder.shippedAt) {
+              baseHistory.push({
+                status: 'shipped',
+                title: 'Order Shipped',
+                note: detailOrder.courierName
+                  ? `Dispatched via ${detailOrder.courierName}${detailOrder.trackingNumber ? ` (${detailOrder.trackingNumber})` : ''}`
+                  : 'Dispatched from warehouse',
+                timestamp: detailOrder.shippedAt,
+              });
+            }
+            if (stepIndex >= 3 && !hasStatus('completed')) {
+              baseHistory.push({
+                status: 'completed',
+                title: 'Order Delivered',
+                note: 'Package delivered successfully',
+                timestamp: detailOrder.deliveredAt || detailOrder.updatedAt || detailOrder.createdAt,
+              });
+            }
+            const timelineEvents = baseHistory.sort(
+              (a, b) => new Date(b.timestamp) - new Date(a.timestamp)
+            );
+
+            return (
+              <div
+                className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 p-4"
+                onClick={() => setDetailOrder(null)}
+              >
+                <div
+                  className="bg-white rounded-2xl border border-[#5A010E]/15 shadow-2xl w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {/* Header */}
+                  <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3 bg-[#FAF6F0]/80 shrink-0">
+                    <div className="space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-sm font-bold text-[#5A010E] bg-white px-2.5 py-0.5 rounded-lg border border-[#5A010E]/20">
+                          {detailOrder.orderNumber}
+                        </span>
+                        <StatusBadge
+                          status={detailOrder.status === 'completed' ? 'delivered' : detailOrder.status}
+                        />
+                        <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                          {detailOrder.paymentMethod || 'COD'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500">
+                        Placed on{' '}
+                        {new Date(detailOrder.createdAt).toLocaleString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setDetailOrder(null)}
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 transition-colors"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                    {/* Hero Status Banner */}
+                    {isRejected ? (
+                      <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 flex items-center gap-3 text-xs text-rose-800">
+                        <div className="h-8 w-8 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                          <X className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <p className="font-bold">Order Cancelled / Rejected</p>
+                          {detailOrder.adminNote && (
+                            <p className="text-[11px] text-rose-700 mt-0.5">{detailOrder.adminNote}</p>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border border-emerald-200/80 bg-gradient-to-r from-emerald-50/90 to-teal-50/50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-3">
+                          <div className="h-8 w-8 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                            <CheckCircle2 className="h-4 w-4" />
+                          </div>
+                          <div>
+                            <p className="font-bold text-emerald-950">
+                              {detailOrder.status === 'completed'
+                                ? `Delivered on ${new Date(
+                                    detailOrder.deliveredAt || detailOrder.updatedAt || detailOrder.createdAt
+                                  ).toLocaleString('en-IN', {
+                                    day: '2-digit',
+                                    month: 'short',
+                                    year: 'numeric',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })}`
+                                : `Expected Delivery by ${new Date(
+                                    detailOrder.estimatedDelivery ||
+                                      new Date(new Date(detailOrder.createdAt).getTime() + 4 * 24 * 60 * 60 * 1000)
+                                  ).toLocaleDateString('en-IN', {
+                                    weekday: 'short',
+                                    day: '2-digit',
+                                    month: 'short',
+                                    year: 'numeric',
+                                  })}`}
+                            </p>
+                            {(detailOrder.courierName || detailOrder.trackingNumber) && (
+                              <p className="text-[11px] text-emerald-800 mt-0.5">
+                                Courier: <strong>{detailOrder.courierName || 'VizTags Dispatch'}</strong>
+                                {detailOrder.trackingNumber
+                                  ? ` • Tracking ID: ${detailOrder.trackingNumber}`
+                                  : ''}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Connected 4-Step Progress Stepper */}
+                    {!isRejected && (
+                      <div className="rounded-xl border border-slate-200 bg-white px-4 py-4">
+                        <div className="relative grid grid-cols-4 gap-2 text-center text-[11px]">
+                          {/* Connector Track */}
+                          <div className="absolute top-3.5 left-[12.5%] right-[12.5%] h-0.5 bg-slate-200 z-0">
+                            <div
+                              className="h-full bg-emerald-600 transition-all duration-300"
+                              style={{ width: `${(stepIndex / 3) * 100}%` }}
+                            />
+                          </div>
+                          {steps.map((step) => (
+                            <div key={step.key} className="relative z-10 flex flex-col items-center gap-1">
+                              <span
+                                className={`h-7 w-7 rounded-full flex items-center justify-center text-[11px] font-bold ring-4 ring-white ${
+                                  step.done
+                                    ? 'bg-emerald-600 text-white shadow-sm'
+                                    : 'bg-slate-100 text-slate-400 border border-slate-200'
+                                }`}
+                              >
+                                {step.done ? '✓' : '•'}
+                              </span>
+                              <span className={`font-bold mt-0.5 ${step.done ? 'text-slate-900' : 'text-slate-400'}`}>
+                                {step.label}
+                              </span>
+                              <span className="text-[10px] text-slate-500 leading-tight">
+                                {step.done && step.date
+                                  ? new Date(step.date).toLocaleDateString('en-IN', {
+                                      day: '2-digit',
+                                      month: 'short',
+                                    })
+                                  : step.done
+                                  ? 'Completed'
+                                  : 'Pending'}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Order Timeline */}
+                    <div className="rounded-xl border border-slate-200 bg-[#FAF6F0]/35 p-4 space-y-3">
+                      <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Order Timeline
+                      </h3>
+                      <div className="space-y-3 border-l-2 border-emerald-200 pl-4 ml-1.5 text-xs">
+                        {timelineEvents.map((ev, i) => (
+                          <div key={i} className="relative">
+                            <span
+                              className={`absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full ring-4 ring-white ${
+                                ev.status === 'rejected' ? 'bg-rose-600' : 'bg-emerald-600'
+                              }`}
+                            />
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <p className="font-bold text-slate-900">{ev.title}</p>
+                              <span className="text-[10px] text-slate-500">
+                                {new Date(ev.timestamp).toLocaleString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            </div>
+                            {ev.note && <p className="text-[11px] text-slate-600 mt-0.5">{ev.note}</p>}
+                            {ev.updatedByName && (
+                              <p className="text-[10px] text-slate-400 mt-0.5">By {ev.updatedByName}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Items */}
+                    <div className="space-y-2">
+                      <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        Ordered Items ({detailOrder.items?.length || 0})
+                      </h3>
+                      <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white">
+                        {(detailOrder.items || []).map((it, i) => {
+                          const match =
+                            storeProducts.find((c) => c.id === it.itemId || c._id === it.itemId) ||
+                            STORE_CATALOG.find((c) => c.id === it.itemId || c.name === it.name);
+                          return (
+                            <div key={i} className="p-3 flex items-center justify-between gap-3 text-xs">
+                              <div className="flex items-center gap-3 min-w-0">
+                                {match?.image && (
+                                  <img
+                                    src={match.image}
+                                    alt={it.name}
+                                    className="h-11 w-11 rounded-lg object-cover border border-slate-200 shrink-0"
+                                  />
+                                )}
+                                <div className="min-w-0">
+                                  <p className="font-bold text-slate-900 truncate">{it.name}</p>
+                                  <p className="text-[11px] text-slate-500">
+                                    {it.category} • ₹{Number(it.unitPrice || 0).toLocaleString('en-IN')} × {it.quantity}
+                                  </p>
+                                </div>
+                              </div>
+                              <span className="font-bold text-[#5A010E] shrink-0">
+                                ₹{Number(it.subtotal || 0).toLocaleString('en-IN')}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Delivery, Payment & Total Breakdown */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div className="rounded-xl border border-slate-200 p-3.5 space-y-1 bg-white">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Delivery Details
+                        </p>
+                        <p className="font-semibold text-slate-900">{detailOrder.deliveryAddress}</p>
+                        {detailOrder.phone && <p className="text-slate-600">Phone: {detailOrder.phone}</p>}
+                        {detailOrder.notes && <p className="text-slate-500">Notes: {detailOrder.notes}</p>}
+                        {detailOrder.paymentDetails?.accountHolderName && (
+                          <p className="text-slate-600 pt-1 border-t border-slate-100 mt-1">
+                            KYC: <strong>{detailOrder.paymentDetails.accountHolderName}</strong> (
+                            {detailOrder.paymentDetails.panOrGst})
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200 p-3.5 space-y-1.5 bg-slate-50/70">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Payment Summary
+                        </p>
+                        {detailOrder.subtotal > 0 && (
+                          <div className="flex justify-between text-slate-600">
+                            <span>Subtotal</span>
+                            <span>₹{Number(detailOrder.subtotal).toLocaleString('en-IN')}</span>
+                          </div>
+                        )}
+                        {detailOrder.gstAmount > 0 && (
+                          <div className="flex justify-between text-slate-600">
+                            <span>GST ({detailOrder.gstPercent || 18}%)</span>
+                            <span>₹{Number(detailOrder.gstAmount).toLocaleString('en-IN')}</span>
+                          </div>
+                        )}
+                        <div className="flex justify-between text-sm font-bold text-[#5A010E] pt-1 border-t border-slate-200">
+                          <span>Total ({detailOrder.paymentMethod || 'COD'})</span>
+                          <span>₹{Number(detailOrder.totalAmount || 0).toLocaleString('en-IN')}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="px-5 py-3 border-t border-slate-100 flex justify-end bg-slate-50/70 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setDetailOrder(null)}
+                      className="btn-secondary py-1.5 px-4 text-xs"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })(),
+          document.body
+        )}
     </div>
   );
 }

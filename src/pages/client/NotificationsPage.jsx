@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, Pagination } from '../../components/Common';
@@ -14,6 +15,10 @@ import {
   Plus,
   X,
   Inbox,
+  Clock,
+  CheckCircle2,
+  Wrench,
+  XCircle,
 } from 'lucide-react';
 
 const COMMON_HELP_PROBLEMS = [
@@ -59,6 +64,7 @@ export default function NotificationsPage() {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [showTicketModal, setShowTicketModal] = useState(false);
+  const [detailTicket, setDetailTicket] = useState(null);
   const [activeTab, setActiveTab] = useState(() =>
     location.state?.tab === 'inbox' ? 'inbox' : 'sent'
   ); // 'sent' | 'inbox'
@@ -295,27 +301,60 @@ export default function NotificationsPage() {
 
         {filteredTickets.length > 0 ? (
           <div className="divide-y divide-slate-100">
-            {filteredTickets.map((t) => (
-              <div key={t._id} className="py-3 flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-                <div className="space-y-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {t.ticketId && (
-                      <span className="font-mono text-[11px] font-bold text-[#5A010E] bg-[#F2E6D4]/70 px-2 py-0.5 rounded-md">
-                        {t.ticketId}
+            {filteredTickets.map((t) => {
+              const tStatus = t.ticketStatus || 'submitted';
+              const statusBadgeMap = {
+                submitted: { label: 'Submitted', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+                accepted: { label: 'Accepted', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
+                in_progress: { label: 'In Progress', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+                resolved: { label: 'Resolved', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+                rejected: { label: 'Rejected', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+              };
+              const badge = statusBadgeMap[tStatus] || statusBadgeMap.submitted;
+              const lastEvent =
+                Array.isArray(t.ticketHistory) && t.ticketHistory.length > 0
+                  ? t.ticketHistory[t.ticketHistory.length - 1]
+                  : null;
+              return (
+                <button
+                  key={t._id}
+                  type="button"
+                  onClick={() => setDetailTicket(t)}
+                  className="w-full text-left py-3 px-2 -mx-2 rounded-xl hover:bg-slate-50/80 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {t.ticketId && (
+                        <span className="font-mono text-[11px] font-bold text-[#5A010E] bg-[#F2E6D4]/70 px-2 py-0.5 rounded-md">
+                          {t.ticketId}
+                        </span>
+                      )}
+                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                        {t.category}
                       </span>
-                    )}
-                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                      {t.category}
-                    </span>
-                    <p className="text-sm font-bold text-slate-900">{t.subject}</p>
+                      <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${badge.cls}`}>
+                        {badge.label}
+                      </span>
+                      <p className="text-sm font-bold text-slate-900">{t.subject}</p>
+                    </div>
+                    <p className="text-xs text-slate-600 line-clamp-1">{t.message}</p>
                   </div>
-                  <p className="text-xs text-slate-600">{t.message}</p>
-                </div>
-                <span className="text-[11px] text-slate-400 shrink-0">
-                  {new Date(t.createdAt).toLocaleString()}
-                </span>
-              </div>
-            ))}
+                  <div className="text-left sm:text-right shrink-0">
+                    <p className="text-[11px] font-medium text-slate-500">
+                      {lastEvent
+                        ? `${lastEvent.title} • ${new Date(lastEvent.timestamp).toLocaleString('en-IN', {
+                            day: '2-digit',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}`
+                        : new Date(t.createdAt).toLocaleString()}
+                    </p>
+                    <p className="text-[10px] font-semibold text-[#5A010E] mt-0.5">Track Status →</p>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         ) : (
           <div className="py-10 text-center space-y-2.5">
@@ -434,9 +473,10 @@ export default function NotificationsPage() {
       )}
 
       {/* Create Help Ticket Modal */}
-      {showTicketModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[2px] p-4">
-          <div className="bg-white rounded-2xl border border-[#5A010E]/15 shadow-2xl w-full max-w-md p-5 space-y-4">
+      {showTicketModal &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6">
+            <div className="bg-white rounded-2xl border border-[#5A010E]/15 shadow-2xl w-full max-w-md p-5 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <LifeBuoy className="h-4 w-4 text-[#5A010E]" />
@@ -509,8 +549,154 @@ export default function NotificationsPage() {
               </div>
             </form>
           </div>
-        </div>
+        </div>,
+          document.body
       )}
+
+      {/* Complaint Tracking Modal */}
+      {detailTicket && (() => {
+        const tStatus = detailTicket.ticketStatus || 'submitted';
+        const isRejected = tStatus === 'rejected';
+        const stepIdx =
+          tStatus === 'resolved' ? 3 : tStatus === 'in_progress' ? 2 : tStatus === 'accepted' ? 1 : 0;
+        const steps = [
+          { label: 'Submitted', time: detailTicket.createdAt, Icon: Clock },
+          { label: 'Accepted', time: detailTicket.acceptedAt, Icon: CheckCircle2 },
+          { label: 'In Progress', time: detailTicket.inProgressAt, Icon: Wrench },
+          { label: 'Resolved', time: detailTicket.resolvedAt, Icon: TicketCheck },
+        ];
+        const historyList =
+          Array.isArray(detailTicket.ticketHistory) && detailTicket.ticketHistory.length > 0
+            ? [...detailTicket.ticketHistory].sort(
+                (a, b) => new Date(b.timestamp) - new Date(a.timestamp)
+              )
+            : [
+                {
+                  status: 'submitted',
+                  title: 'Complaint Submitted',
+                  note: 'Ticket raised to support team',
+                  timestamp: detailTicket.createdAt,
+                  updatedByName: 'You',
+                },
+              ];
+
+        return createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6">
+            <div className="bg-white rounded-2xl border border-[#5A010E]/15 shadow-2xl w-full max-w-lg p-5 space-y-4 max-h-[90vh] overflow-y-auto">
+              <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {detailTicket.ticketId && (
+                      <span className="font-mono text-xs font-bold text-[#5A010E] bg-[#F2E6D4] px-2 py-0.5 rounded-md">
+                        {detailTicket.ticketId}
+                      </span>
+                    )}
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                      {detailTicket.category}
+                    </span>
+                  </div>
+                  <h3 className="text-base font-bold text-slate-900 mt-1.5">{detailTicket.subject}</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailTicket(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                <p className="text-[11px] font-semibold uppercase text-slate-400 mb-1">Complaint Details</p>
+                <p className="text-xs text-slate-700 whitespace-pre-wrap">{detailTicket.message}</p>
+              </div>
+
+              {/* 4-Step Progress Bar */}
+              {isRejected ? (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 flex items-center gap-2.5 text-rose-700">
+                  <XCircle className="h-4 w-4 shrink-0" />
+                  <div className="text-xs">
+                    <p className="font-bold">Ticket Closed / Rejected</p>
+                    {detailTicket.rejectedAt && (
+                      <p className="text-[11px] text-rose-600">
+                        {new Date(detailTicket.rejectedAt).toLocaleString('en-IN')}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-slate-200 p-3.5">
+                  <div className="grid grid-cols-4 gap-2">
+                    {steps.map((st, idx) => {
+                      const done = idx <= stepIdx;
+                      const StepIcon = st.Icon;
+                      return (
+                        <div key={st.label} className="flex flex-col items-center text-center">
+                          <div
+                            className={`h-8 w-8 rounded-full flex items-center justify-center border ${
+                              done
+                                ? 'bg-[#5A010E] text-[#F2E6D4] border-[#5A010E]'
+                                : 'bg-slate-100 text-slate-400 border-slate-200'
+                            }`}
+                          >
+                            <StepIcon className="h-3.5 w-3.5" />
+                          </div>
+                          <p
+                            className={`text-[11px] font-semibold mt-1.5 ${
+                              done ? 'text-slate-900' : 'text-slate-400'
+                            }`}
+                          >
+                            {st.label}
+                          </p>
+                          <p className="text-[10px] text-slate-500 mt-0.5 leading-tight">
+                            {st.time
+                              ? new Date(st.time).toLocaleString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })
+                              : 'Pending'}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Activity Timeline */}
+              <div>
+                <p className="text-xs font-bold text-slate-800 mb-2">Complaint Activity Timeline</p>
+                <div className="space-y-2.5 border-l-2 border-[#5A010E]/20 pl-3.5 ml-1.5">
+                  {historyList.map((ev, i) => (
+                    <div key={`${ev.status}-${i}`} className="relative">
+                      <span className="absolute -left-[19px] top-1.5 h-2.5 w-2.5 rounded-full bg-[#5A010E] ring-4 ring-white" />
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <p className="text-xs font-bold text-slate-900">{ev.title}</p>
+                        <span className="text-[10px] text-slate-500">
+                          {new Date(ev.timestamp).toLocaleString('en-IN', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                      {ev.note && <p className="text-xs text-slate-600 mt-0.5">{ev.note}</p>}
+                      {ev.updatedByName && (
+                        <p className="text-[10px] text-slate-400 mt-0.5">By: {ev.updatedByName}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        );
+      })()}
     </div>
   );
 }

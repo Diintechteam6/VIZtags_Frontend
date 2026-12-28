@@ -59,6 +59,7 @@ export default function App() {
           {/* Super Admin */}
           <Route path="/superadmin" element={<ProtectedRoute allowedRoles={['superadmin']} loginPath="/superadmin/login"><SuperAdminDashboard /></ProtectedRoute>} />
           <Route path="/superadmin/clients" element={<ProtectedRoute allowedRoles={['superadmin']} loginPath="/superadmin/login"><SuperAdminClients /></ProtectedRoute>} />
+          <Route path="/superadmin/clients/:clientId" element={<ProtectedRoute allowedRoles={['superadmin']} loginPath="/superadmin/login"><SuperAdminClients /></ProtectedRoute>} />
           <Route path="/superadmin/admins" element={<ProtectedRoute allowedRoles={['superadmin']} loginPath="/superadmin/login"><SuperAdminAdmins /></ProtectedRoute>} />
           <Route path="/superadmin/notifications" element={<ProtectedRoute allowedRoles={['superadmin']} loginPath="/superadmin/login"><SuperAdminNotifications /></ProtectedRoute>} />
           <Route path="/superadmin/orders" element={<ProtectedRoute allowedRoles={['superadmin']} loginPath="/superadmin/login"><SuperAdminStoreOrders /></ProtectedRoute>} />
@@ -76,6 +77,7 @@ export default function App() {
           {/* Client & Authorized Admin Operations */}
           <Route path="/client" element={<ProtectedRoute allowedRoles={['client']} loginPath="/client/login"><ClientDashboard /></ProtectedRoute>} />
           <Route path="/client/products" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ProductsPage /></ProtectedRoute>} />
+          <Route path="/client/products/:productId" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ProductsPage /></ProtectedRoute>} />
           <Route path="/client/rfid-tags" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><RfidTagsPage /></ProtectedRoute>} />
           <Route path="/client/printing" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><PrintingPage /></ProtectedRoute>} />
           <Route path="/client/scanning" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ScanningPage /></ProtectedRoute>} />

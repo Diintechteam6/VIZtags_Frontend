@@ -172,7 +172,6 @@ export default function Layout({ children }) {
       { to: '/client/inventory', label: 'Inventory & Verify', icon: ClipboardCheck },
       { to: '/client/audit', label: 'Audit', icon: ShieldCheck },
       { to: '/client/checkout', label: 'Billing', icon: CreditCard },
-      { to: '/client/invoices', label: 'History', icon: Receipt },
       { to: '/client/reports', label: 'Reports', icon: FileBarChart },
       { to: '/client/store', label: 'Store', icon: Store },
       { to: '/client/notifications', label: 'Help', icon: HelpCircle },
@@ -194,7 +193,7 @@ export default function Layout({ children }) {
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-[#5A010E]/40 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-40 bg-[#5A010E]/40 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}

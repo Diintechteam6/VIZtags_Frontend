@@ -632,7 +632,7 @@ export default function ScanningPage() {
       {showLocatorModal &&
         createPortal(
           <div
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 backdrop-blur-[2px] p-4"
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6"
             onClick={() => setShowLocatorModal(false)}
           >
             <div

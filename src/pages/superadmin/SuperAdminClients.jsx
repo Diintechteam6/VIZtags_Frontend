@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import api, { TOKEN_KEYS } from '../../services/api';
 import { LoadingSpinner, ErrorAlert, StatusBadge } from '../../components/Common';
@@ -21,6 +22,9 @@ import {
   Printer,
   Package,
   Tags,
+  LogOut,
+  Clock,
+  ArrowLeft,
 } from 'lucide-react';
 
 export default function SuperAdminClients() {
@@ -30,14 +34,17 @@ export default function SuperAdminClients() {
   const [error, setError] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingClient, setEditingClient] = useState(null);
+  const { clientId } = useParams();
+  const navigate = useNavigate();
   const [openActionId, setOpenActionId] = useState(null);
-  const [detailClient, setDetailClient] = useState(null);
   const [detailTab, setDetailTab] = useState('details'); // 'details' | 'analytics'
   const [clientAnalytics, setClientAnalytics] = useState(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
 
+  const detailClient = clientId ? clients.find((c) => c._id === clientId) || null : null;
+
   useEffect(() => {
-    if (!detailClient?._id) {
+    if (!clientId) {
       setClientAnalytics(null);
       return;
     }
@@ -45,7 +52,7 @@ export default function SuperAdminClients() {
     setDetailTab('details');
     setAnalyticsLoading(true);
     api
-      .get(`/superadmin/clients/${detailClient._id}/analytics`)
+      .get(`/superadmin/clients/${clientId}/analytics`)
       .then((res) => {
         if (active) setClientAnalytics(res.data?.analytics || null);
       })
@@ -58,7 +65,7 @@ export default function SuperAdminClients() {
     return () => {
       active = false;
     };
-  }, [detailClient]);
+  }, [clientId]);
   const [customBusinessType, setCustomBusinessType] = useState('');
   const [form, setForm] = useState({
     businessName: '',
@@ -241,6 +248,311 @@ export default function SuperAdminClients() {
 
   if (loading) return <LoadingSpinner />;
 
+  if (clientId) {
+    if (!detailClient) {
+      return (
+        <div className="card p-8 text-center space-y-3">
+          <p className="text-sm text-slate-600">Client not found.</p>
+          <button type="button" onClick={() => navigate('/superadmin/clients')} className="btn-secondary mx-auto">
+            <ArrowLeft className="h-4 w-4" /> Back to Clients
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-5">
+        {/* Full-Page Header */}
+        <div className="card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 bg-[#FAF6F0]/75">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => navigate('/superadmin/clients')}
+              className="btn-secondary py-1.5 px-3 text-xs shrink-0"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Back
+            </button>
+            {detailClient.logo ? (
+              <img
+                src={detailClient.logo}
+                alt={detailClient.businessName}
+                className="h-11 w-11 rounded-xl object-cover border border-[#5A010E]/20 shrink-0 bg-white"
+              />
+            ) : (
+              <div className="h-11 w-11 rounded-xl bg-[#5A010E] text-[#F2E6D4] font-bold text-sm flex items-center justify-center shrink-0">
+                {(detailClient.businessName || 'C').charAt(0).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-base sm:text-xl font-bold text-slate-900 truncate">
+                  {detailClient.businessName}
+                </h1>
+                <StatusBadge status={detailClient.status} />
+              </div>
+              <p className="text-xs text-slate-500 truncate">{detailClient.email}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDetailTab('details')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                detailTab === 'details'
+                  ? 'bg-[#5A010E] text-[#F2E6D4]'
+                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              Business Details
+            </button>
+            <button
+              type="button"
+              onClick={() => setDetailTab('analytics')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                detailTab === 'analytics'
+                  ? 'bg-[#5A010E] text-[#F2E6D4]'
+                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              <BarChart3 className="h-3.5 w-3.5" /> Analyse & Activity
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        {detailTab === 'details' ? (
+          <div className="card p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {[
+              { label: 'Business Name', value: detailClient.businessName },
+              { label: 'Owner Name', value: detailClient.ownerName },
+              { label: 'Email', value: detailClient.email },
+              { label: 'Phone', value: detailClient.phone || '—' },
+              { label: 'GST Number', value: detailClient.gstNumber || '—', mono: true },
+              { label: 'PAN Number', value: detailClient.panNumber || '—', mono: true },
+              { label: 'State', value: detailClient.state || '—' },
+              { label: 'City', value: detailClient.city || '—' },
+              { label: 'Business Type', value: detailClient.businessType },
+              { label: 'Assigned Admin', value: detailClient.assignedAdminId?.name || 'Unassigned' },
+              { label: 'Status', value: detailClient.status },
+              { label: 'Total Tags Used', value: String(detailClient.totalTags ?? 0) },
+              { label: 'Address', value: detailClient.address || '—', fullWidth: true },
+            ].map((f) => (
+              <div
+                key={f.label}
+                className={`rounded-xl bg-[#FAFAF9] border border-slate-100 px-3.5 py-2.5 ${
+                  f.fullWidth ? 'sm:col-span-2 lg:col-span-3' : ''
+                }`}
+              >
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{f.label}</p>
+                <p className={`text-xs font-semibold text-slate-800 mt-0.5 break-words ${f.mono ? 'font-mono' : ''}`}>
+                  {f.value}
+                </p>
+              </div>
+            ))}
+          </div>
+        ) : analyticsLoading ? (
+          <LoadingSpinner />
+        ) : clientAnalytics ? (
+          <div className="space-y-5">
+            {/* Last Login Status Bar */}
+            <div className="card px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5 text-[#5A010E]" />
+                Last Login:{' '}
+                <strong className="text-slate-900">
+                  {clientAnalytics.lastLoginAt
+                    ? new Date(clientAnalytics.lastLoginAt).toLocaleString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : 'No login recorded yet'}
+                </strong>
+              </span>
+              <span className="text-[11px] font-medium text-slate-500">
+                {clientAnalytics.loginHistory?.length || 0} login/logout events
+              </span>
+            </div>
+
+            {/* Usage Summary Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+              <div className="card border-[#5A010E]/15 bg-[#FAF6F0]/60 p-4">
+                <p className="text-[11px] font-bold uppercase text-slate-500 flex items-center gap-1.5">
+                  <ScanLine className="h-3.5 w-3.5 text-[#5A010E]" /> Total Scans
+                </p>
+                <p className="text-2xl font-extrabold text-[#5A010E] mt-1">{clientAnalytics.scanSessionsCount}</p>
+                <p className="text-[11px] text-slate-500">{clientAnalytics.totalTagsScanned} tags scanned</p>
+              </div>
+
+              <div className="card border-emerald-200 bg-emerald-50/50 p-4">
+                <p className="text-[11px] font-bold uppercase text-emerald-800 flex items-center gap-1.5">
+                  <Receipt className="h-3.5 w-3.5" /> Total Bills
+                </p>
+                <p className="text-2xl font-extrabold text-emerald-700 mt-1">{clientAnalytics.billsCount}</p>
+                <p className="text-[11px] text-emerald-700 font-semibold">
+                  ₹{Number(clientAnalytics.totalRevenue || 0).toLocaleString('en-IN')} total sales
+                </p>
+              </div>
+
+              <div className="card p-4">
+                <p className="text-[11px] font-bold uppercase text-slate-500 flex items-center gap-1.5">
+                  <Package className="h-3.5 w-3.5 text-[#5A010E]" /> Total Products
+                </p>
+                <p className="text-2xl font-extrabold text-slate-900 mt-1">{clientAnalytics.productsCount}</p>
+                <p className="text-[11px] text-slate-500">
+                  {clientAnalytics.activeTagsCount} active / {clientAnalytics.totalTagsCount} tags
+                </p>
+              </div>
+
+              <div className="card p-3.5">
+                <p className="text-[11px] font-bold uppercase text-slate-400 flex items-center gap-1.5">
+                  <Printer className="h-3.5 w-3.5 text-[#5A010E]" /> Tags Printed
+                </p>
+                <p className="text-lg font-bold text-slate-900 mt-0.5">{clientAnalytics.printJobsCount}</p>
+              </div>
+
+              <div className="card p-3.5">
+                <p className="text-[11px] font-bold uppercase text-slate-400 flex items-center gap-1.5">
+                  <Tags className="h-3.5 w-3.5 text-emerald-600" /> Stock Added
+                </p>
+                <p className="text-lg font-bold text-emerald-700 mt-0.5">{clientAnalytics.stockInCount}</p>
+              </div>
+
+              <div className="card p-3.5">
+                <p className="text-[11px] font-bold uppercase text-slate-400 flex items-center gap-1.5">
+                  <Tags className="h-3.5 w-3.5 text-rose-600" /> Items Sold
+                </p>
+                <p className="text-lg font-bold text-rose-700 mt-0.5">{clientAnalytics.stockOutCount}</p>
+              </div>
+            </div>
+
+            {/* Login & Logout History */}
+            <div className="card p-4 sm:p-5 space-y-2.5">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                <LogIn className="h-3.5 w-3.5 text-[#5A010E]" /> Login & Logout History (
+                {clientAnalytics.loginHistory?.length || 0})
+              </h3>
+              {clientAnalytics.loginHistory?.length > 0 ? (
+                <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 max-h-60 overflow-y-auto bg-white">
+                  {clientAnalytics.loginHistory.map((ev) => {
+                    const isLogin = ev.action === 'LOGIN';
+                    return (
+                      <div
+                        key={ev._id}
+                        className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs hover:bg-slate-50/70"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase shrink-0 ${
+                              isLogin
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : 'bg-rose-50 text-rose-700 border border-rose-200'
+                            }`}
+                          >
+                            {isLogin ? <LogIn className="h-3 w-3" /> : <LogOut className="h-3 w-3" />}
+                            {isLogin ? 'Login' : 'Logout'}
+                          </span>
+                          <span className="font-semibold text-slate-800 truncate">
+                            {ev.userId?.name || 'Client User'}
+                          </span>
+                          {ev.userId?.email && (
+                            <span className="text-[11px] text-slate-400 truncate hidden sm:inline">
+                              ({ev.userId.email})
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-slate-500 shrink-0">
+                          {new Date(ev.createdAt).toLocaleString('en-IN', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-400 italic">No login or logout history recorded yet.</p>
+              )}
+            </div>
+
+            {/* Recent Scan Sessions & Activity Log */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="card p-4 sm:p-5 space-y-2.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                  <ScanLine className="h-3.5 w-3.5 text-[#5A010E]" /> Recent Scan Sessions (
+                  {clientAnalytics.recentSessions?.length || 0})
+                </h3>
+                {clientAnalytics.recentSessions?.length > 0 ? (
+                  <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 max-h-64 overflow-y-auto">
+                    {clientAnalytics.recentSessions.map((s) => (
+                      <div key={s._id} className="px-3.5 py-2.5 flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-md bg-[#F2E6D4] px-2 py-0.5 text-[10px] font-bold text-[#5A010E] uppercase">
+                            {(s.sessionType || 'scan').replace(/_/g, ' ')}
+                          </span>
+                          <span className="text-slate-700 font-medium">{s.totalScanned ?? 0} tags scanned</span>
+                        </div>
+                        <span className="text-[11px] text-slate-400">{new Date(s.createdAt).toLocaleString('en-IN')}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400 italic">No scan sessions recorded yet.</p>
+                )}
+              </div>
+
+              <div className="card p-4 sm:p-5 space-y-2.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                  <Activity className="h-3.5 w-3.5 text-[#5A010E]" /> Recent Activity Log (
+                  {clientAnalytics.recentActivity?.length || 0})
+                </h3>
+                {clientAnalytics.recentActivity?.length > 0 ? (
+                  <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 max-h-64 overflow-y-auto bg-white">
+                    {clientAnalytics.recentActivity.map((log) => (
+                      <div key={log._id} className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs hover:bg-slate-50/70">
+                        <div className="min-w-0">
+                          <span className="inline-block rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 mr-2">
+                            {log.action}
+                          </span>
+                          <span className="text-slate-600 font-medium">{log.module}</span>
+                          {log.userId?.name && (
+                            <span className="text-slate-400 text-[11px]"> • by {log.userId.name}</span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-slate-400 shrink-0">
+                          {new Date(log.createdAt).toLocaleString('en-IN', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400 italic">No activity logs found for this client.</p>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="card p-8 text-center text-xs text-slate-500">
+            Could not load analytics for this client.
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -263,7 +575,7 @@ export default function SuperAdminClients() {
         {clients.map((c) => (
           <div
             key={c._id}
-            onClick={() => setDetailClient(c)}
+            onClick={() => navigate(`/superadmin/clients/${c._id}`)}
             className="card p-4 space-y-3 cursor-pointer"
           >
             <div className="flex items-start justify-between gap-2">
@@ -375,7 +687,7 @@ export default function SuperAdminClients() {
             {clients.map((c) => (
               <tr
                 key={c._id}
-                onClick={() => setDetailClient(c)}
+                onClick={() => navigate(`/superadmin/clients/${c._id}`)}
                 className="hover:bg-slate-50 cursor-pointer"
               >
                 <td className="px-4 py-3">
@@ -748,262 +1060,6 @@ export default function SuperAdminClients() {
         </div>,
         document.body
       )}
-
-      {detailClient &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 backdrop-blur-[2px] p-4"
-            onClick={() => setDetailClient(null)}
-          >
-            <div
-              className="bg-white rounded-2xl border border-[#5A010E]/15 shadow-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden"
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Header */}
-              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-[#FAF6F0]/75 shrink-0">
-                <div className="flex items-center gap-3 min-w-0">
-                  {detailClient.logo ? (
-                    <img
-                      src={detailClient.logo}
-                      alt={detailClient.businessName}
-                      className="h-10 w-10 rounded-xl object-cover border border-[#5A010E]/20 shrink-0 bg-white"
-                    />
-                  ) : (
-                    <div className="h-10 w-10 rounded-xl bg-[#5A010E] text-[#F2E6D4] font-bold text-sm flex items-center justify-center shrink-0">
-                      {(detailClient.businessName || 'C').charAt(0).toUpperCase()}
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h2 className="text-base sm:text-lg font-bold text-slate-900 truncate">
-                        {detailClient.businessName}
-                      </h2>
-                      <StatusBadge status={detailClient.status} />
-                    </div>
-                    <p className="text-xs text-slate-500 truncate">{detailClient.email}</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDetailClient(null)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 shrink-0"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              {/* Tab Bar */}
-              <div className="px-5 pt-2.5 pb-2 border-b border-slate-100 flex items-center gap-2 bg-white shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setDetailTab('details')}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
-                    detailTab === 'details'
-                      ? 'bg-[#5A010E] text-[#F2E6D4]'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900'
-                  }`}
-                >
-                  Business Details
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDetailTab('analytics')}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
-                    detailTab === 'analytics'
-                      ? 'bg-[#5A010E] text-[#F2E6D4]'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900'
-                  }`}
-                >
-                  <BarChart3 className="h-3.5 w-3.5" /> Analyse & Activity
-                </button>
-              </div>
-
-              {/* Body */}
-              <div className="flex-1 overflow-y-auto p-5">
-                {detailTab === 'details' ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {[
-                      { label: 'Business Name', value: detailClient.businessName },
-                      { label: 'Owner Name', value: detailClient.ownerName },
-                      { label: 'Email', value: detailClient.email },
-                      { label: 'Phone', value: detailClient.phone || '—' },
-                      { label: 'GST Number', value: detailClient.gstNumber || '—', mono: true },
-                      { label: 'PAN Number', value: detailClient.panNumber || '—', mono: true },
-                      { label: 'State', value: detailClient.state || '—' },
-                      { label: 'City', value: detailClient.city || '—' },
-                      { label: 'Business Type', value: detailClient.businessType },
-                      { label: 'Assigned Admin', value: detailClient.assignedAdminId?.name || 'Unassigned' },
-                      { label: 'Status', value: detailClient.status },
-                      { label: 'Total Tags Used', value: String(detailClient.totalTags ?? 0) },
-                      { label: 'Address', value: detailClient.address || '—', fullWidth: true },
-                    ].map((f) => (
-                      <div
-                        key={f.label}
-                        className={`rounded-xl bg-[#FAFAF9] border border-slate-100 px-3.5 py-2.5 ${
-                          f.fullWidth ? 'sm:col-span-2' : ''
-                        }`}
-                      >
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          {f.label}
-                        </p>
-                        <p className={`text-sm font-semibold text-slate-900 mt-0.5 ${f.mono ? 'font-mono' : ''}`}>
-                          {f.value}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                ) : analyticsLoading ? (
-                  <LoadingSpinner />
-                ) : clientAnalytics ? (
-                  <div className="space-y-5">
-                    {/* Usage Summary Cards */}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                      <div className="rounded-xl border border-[#5A010E]/15 bg-[#FAF6F0]/60 p-3.5">
-                        <p className="text-[11px] font-bold uppercase text-slate-500 flex items-center gap-1.5">
-                          <ScanLine className="h-3.5 w-3.5 text-[#5A010E]" /> Scan Sessions
-                        </p>
-                        <p className="text-2xl font-extrabold text-[#5A010E] mt-1">
-                          {clientAnalytics.scanSessionsCount}
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          {clientAnalytics.totalTagsScanned} total tags scanned
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
-                        <p className="text-[11px] font-bold uppercase text-emerald-800 flex items-center gap-1.5">
-                          <Receipt className="h-3.5 w-3.5" /> Billing & Revenue
-                        </p>
-                        <p className="text-2xl font-extrabold text-emerald-700 mt-1">
-                          {clientAnalytics.billsCount}
-                        </p>
-                        <p className="text-[11px] text-emerald-700 font-semibold">
-                          ₹{Number(clientAnalytics.totalRevenue || 0).toLocaleString('en-IN')} total billed
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-                        <p className="text-[11px] font-bold uppercase text-slate-500 flex items-center gap-1.5">
-                          <Package className="h-3.5 w-3.5 text-[#5A010E]" /> Products & Tags
-                        </p>
-                        <p className="text-2xl font-extrabold text-slate-900 mt-1">
-                          {clientAnalytics.productsCount}
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          {clientAnalytics.activeTagsCount} active / {clientAnalytics.totalTagsCount} tags
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl border border-slate-200 bg-white p-3">
-                        <p className="text-[11px] font-bold uppercase text-slate-400 flex items-center gap-1.5">
-                          <Printer className="h-3.5 w-3.5 text-[#5A010E]" /> Print Jobs
-                        </p>
-                        <p className="text-lg font-bold text-slate-900 mt-0.5">
-                          {clientAnalytics.printJobsCount}
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl border border-slate-200 bg-white p-3">
-                        <p className="text-[11px] font-bold uppercase text-slate-400 flex items-center gap-1.5">
-                          <Tags className="h-3.5 w-3.5 text-emerald-600" /> Stock In Txns
-                        </p>
-                        <p className="text-lg font-bold text-emerald-700 mt-0.5">
-                          {clientAnalytics.stockInCount}
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl border border-slate-200 bg-white p-3">
-                        <p className="text-[11px] font-bold uppercase text-slate-400 flex items-center gap-1.5">
-                          <Tags className="h-3.5 w-3.5 text-rose-600" /> Stock Out / Sold
-                        </p>
-                        <p className="text-lg font-bold text-rose-700 mt-0.5">
-                          {clientAnalytics.stockOutCount}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Recent Scan Sessions */}
-                    <div className="space-y-2">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-                        <ScanLine className="h-3.5 w-3.5 text-[#5A010E]" /> Recent Scan Sessions (
-                        {clientAnalytics.recentSessions?.length || 0})
-                      </h3>
-                      {clientAnalytics.recentSessions?.length > 0 ? (
-                        <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 max-h-40 overflow-y-auto">
-                          {clientAnalytics.recentSessions.map((s) => (
-                            <div key={s._id} className="px-3.5 py-2 flex items-center justify-between text-xs">
-                              <div className="flex items-center gap-2">
-                                <span className="rounded-md bg-[#F2E6D4] px-2 py-0.5 text-[10px] font-bold text-[#5A010E] uppercase">
-                                  {(s.sessionType || 'scan').replace(/_/g, ' ')}
-                                </span>
-                                <span className="text-slate-700 font-medium">
-                                  {s.totalScanned ?? 0} tags scanned
-                                </span>
-                              </div>
-                              <span className="text-[11px] text-slate-400">
-                                {new Date(s.createdAt).toLocaleString()}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-slate-400 italic">No scan sessions recorded yet.</p>
-                      )}
-                    </div>
-
-                    {/* Detailed Activity Log */}
-                    <div className="space-y-2">
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-                        <Activity className="h-3.5 w-3.5 text-[#5A010E]" /> Recent Activity (Kya Kya Kiya)
-                      </h3>
-                      {clientAnalytics.recentActivity?.length > 0 ? (
-                        <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 max-h-56 overflow-y-auto">
-                          {clientAnalytics.recentActivity.map((log) => (
-                            <div
-                              key={log._id}
-                              className="px-3.5 py-2 flex items-center justify-between gap-2 text-xs"
-                            >
-                              <div className="min-w-0">
-                                <span className="inline-block rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 mr-2">
-                                  {log.action}
-                                </span>
-                                <span className="text-slate-600 font-medium">{log.module}</span>
-                                {log.userId?.name && (
-                                  <span className="text-slate-400 text-[11px]"> • by {log.userId.name}</span>
-                                )}
-                              </div>
-                              <span className="text-[11px] text-slate-400 shrink-0">
-                                {new Date(log.createdAt).toLocaleString()}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="text-xs text-slate-400 italic">No activity logs found for this client.</p>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <p className="text-xs text-slate-500 text-center py-6">
-                    Could not load analytics for this client.
-                  </p>
-                )}
-              </div>
-
-              {/* Footer */}
-              <div className="px-5 py-3 border-t border-slate-100 flex justify-end bg-slate-50/70">
-                <button
-                  type="button"
-                  onClick={() => setDetailClient(null)}
-                  className="btn-secondary py-1.5 px-4 text-xs"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
     </div>
   );
 }

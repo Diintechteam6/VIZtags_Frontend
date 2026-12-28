@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Swal from 'sweetalert2';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, StatusBadge, StatCard } from '../../components/Common';
-import { ShoppingBag, Search, CheckCircle2, XCircle, PackageCheck, Clock, MapPin, Phone } from 'lucide-react';
+import { ShoppingBag, Search, CheckCircle2, XCircle, PackageCheck, Clock, MapPin, Phone, Truck } from 'lucide-react';
 
 export default function AdminStoreOrders() {
   const [orders, setOrders] = useState([]);
@@ -30,6 +30,7 @@ export default function AdminStoreOrders() {
 
   const handleUpdateStatus = async (order, nextStatus) => {
     let adminNote = '';
+    let extraPayload = {};
     if (nextStatus === 'rejected') {
       const res = await Swal.fire({
         title: `Reject Order ${order.orderNumber}?`,
@@ -42,11 +43,55 @@ export default function AdminStoreOrders() {
       });
       if (!res.isConfirmed) return;
       adminNote = res.value || '';
+    } else if (nextStatus === 'shipped') {
+      const defaultEst = order.estimatedDelivery
+        ? new Date(order.estimatedDelivery).toISOString().slice(0, 10)
+        : new Date(Date.now() + 4 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const res = await Swal.fire({
+        title: `Ship / Dispatch ${order.orderNumber}`,
+        html: `
+          <div style="text-align:left;display:flex;flex-direction:column;gap:10px;font-size:13px;">
+            <div>
+              <label style="display:block;font-weight:600;margin-bottom:4px;">Courier / Logistics Partner</label>
+              <input id="swal-courier" class="swal2-input" style="margin:0;width:100%;" placeholder="e.g., Delhivery, BlueDart, DTDC" value="${order.courierName || ''}" />
+            </div>
+            <div>
+              <label style="display:block;font-weight:600;margin-bottom:4px;">Tracking Number / AWB</label>
+              <input id="swal-tracking" class="swal2-input" style="margin:0;width:100%;" placeholder="e.g., AWB123456789" value="${order.trackingNumber || ''}" />
+            </div>
+            <div>
+              <label style="display:block;font-weight:600;margin-bottom:4px;">Expected Delivery Date</label>
+              <input id="swal-est-date" type="date" class="swal2-input" style="margin:0;width:100%;" value="${defaultEst}" />
+            </div>
+            <div>
+              <label style="display:block;font-weight:600;margin-bottom:4px;">Dispatch Note (optional)</label>
+              <input id="swal-ship-note" class="swal2-input" style="margin:0;width:100%;" placeholder="e.g., Dispatched from warehouse" />
+            </div>
+          </div>
+        `,
+        focusConfirm: false,
+        showCancelButton: true,
+        confirmButtonText: 'Mark Shipped',
+        confirmButtonColor: '#5A010E',
+        preConfirm: () => ({
+          courierName: document.getElementById('swal-courier')?.value?.trim() || '',
+          trackingNumber: document.getElementById('swal-tracking')?.value?.trim() || '',
+          estimatedDelivery: document.getElementById('swal-est-date')?.value || '',
+          adminNote: document.getElementById('swal-ship-note')?.value?.trim() || '',
+        }),
+      });
+      if (!res.isConfirmed) return;
+      adminNote = res.value?.adminNote || '';
+      extraPayload = {
+        courierName: res.value?.courierName || '',
+        trackingNumber: res.value?.trackingNumber || '',
+        estimatedDelivery: res.value?.estimatedDelivery || undefined,
+      };
     } else {
       const label = nextStatus === 'accepted' ? 'Accept' : 'Delivered';
       const res = await Swal.fire({
         title: `${label} Order ${order.orderNumber}?`,
-        text: `${order.businessName || order.clientId?.businessName} — ₹${Number(order.totalAmount || 0).toLocaleString('en-IN')} (COD)`,
+        text: `${order.businessName || order.clientId?.businessName} — ₹${Number(order.totalAmount || 0).toLocaleString('en-IN')} (${order.paymentMethod || 'COD'})`,
         icon: 'question',
         showCancelButton: true,
         confirmButtonText: label,
@@ -58,7 +103,11 @@ export default function AdminStoreOrders() {
     setUpdatingId(order._id);
     setError('');
     try {
-      await api.patch(`/admin/store-orders/${order._id}/status`, { status: nextStatus, adminNote });
+      await api.patch(`/admin/store-orders/${order._id}/status`, {
+        status: nextStatus,
+        adminNote,
+        ...extraPayload,
+      });
       window.dispatchEvent(new Event('viztags-store-orders-updated'));
       await loadOrders();
     } catch (err) {
@@ -121,6 +170,7 @@ export default function AdminStoreOrders() {
           <option value="all">All Status ({orders.length})</option>
           <option value="pending">Pending ({pendingCount})</option>
           <option value="accepted">Accepted ({acceptedCount})</option>
+          <option value="shipped">Shipped ({orders.filter((o) => o.status === 'shipped').length})</option>
           <option value="completed">Delivered ({completedCount})</option>
           <option value="rejected">Rejected</option>
         </select>
@@ -183,8 +233,18 @@ export default function AdminStoreOrders() {
               ))}
             </div>
 
-            {(ord.notes || ord.adminNote) && (
+            {(ord.notes || ord.adminNote || ord.trackingNumber || ord.estimatedDelivery) && (
               <div className="text-xs text-slate-600 space-y-0.5">
+                {(ord.courierName || ord.trackingNumber || ord.estimatedDelivery) && (
+                  <p>
+                    <strong>Tracking:</strong>{' '}
+                    {ord.courierName ? `${ord.courierName}` : 'Dispatch'}
+                    {ord.trackingNumber ? ` • ${ord.trackingNumber}` : ''}
+                    {ord.estimatedDelivery
+                      ? ` • Expected: ${new Date(ord.estimatedDelivery).toLocaleDateString('en-IN')}`
+                      : ''}
+                  </p>
+                )}
                 {ord.notes && (
                   <p>
                     <strong>Client Note:</strong> {ord.notes}
@@ -224,9 +284,24 @@ export default function AdminStoreOrders() {
                   </>
                 )}
                 {ord.status === 'accepted' && (
-                  <span className="text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-full px-2.5 py-0.5">
-                    Accepted • Super Admin will mark Delivered on delivery
-                  </span>
+                  <button
+                    type="button"
+                    disabled={updatingId === ord._id}
+                    onClick={() => handleUpdateStatus(ord, 'shipped')}
+                    className="btn-secondary py-1.5 px-3 text-xs text-indigo-700 border-indigo-200 hover:bg-indigo-50"
+                  >
+                    <Truck className="h-3.5 w-3.5" /> Ship / Dispatch
+                  </button>
+                )}
+                {(ord.status === 'accepted' || ord.status === 'shipped') && (
+                  <button
+                    type="button"
+                    disabled={updatingId === ord._id}
+                    onClick={() => handleUpdateStatus(ord, 'completed')}
+                    className="btn-primary py-1.5 px-3 text-xs"
+                  >
+                    <PackageCheck className="h-3.5 w-3.5" /> Delivered
+                  </button>
                 )}
               </div>
             </div>
