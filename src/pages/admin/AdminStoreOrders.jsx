@@ -56,8 +56,8 @@ export default function AdminStoreOrders() {
               <input id="swal-courier" class="swal2-input" style="margin:0;width:100%;" placeholder="e.g., Delhivery, BlueDart, DTDC" value="${order.courierName || ''}" />
             </div>
             <div>
-              <label style="display:block;font-weight:600;margin-bottom:4px;">Tracking Number / AWB</label>
-              <input id="swal-tracking" class="swal2-input" style="margin:0;width:100%;" placeholder="e.g., AWB123456789" value="${order.trackingNumber || ''}" />
+              <label style="display:block;font-weight:600;margin-bottom:4px;">Tracking Number / AWB (min 10 digits)</label>
+              <input id="swal-tracking" class="swal2-input" style="margin:0;width:100%;" placeholder="e.g., 1234567890" value="${order.trackingNumber || ''}" />
             </div>
             <div>
               <label style="display:block;font-weight:600;margin-bottom:4px;">Expected Delivery Date</label>
@@ -73,12 +73,19 @@ export default function AdminStoreOrders() {
         showCancelButton: true,
         confirmButtonText: 'Mark Shipped',
         confirmButtonColor: '#5A010E',
-        preConfirm: () => ({
-          courierName: document.getElementById('swal-courier')?.value?.trim() || '',
-          trackingNumber: document.getElementById('swal-tracking')?.value?.trim() || '',
-          estimatedDelivery: document.getElementById('swal-est-date')?.value || '',
-          adminNote: document.getElementById('swal-ship-note')?.value?.trim() || '',
-        }),
+        preConfirm: () => {
+          const rawTracking = document.getElementById('swal-tracking')?.value?.trim() || '';
+          if (rawTracking && rawTracking.length < 10) {
+            Swal.showValidationMessage('Tracking ID minimum 10 digits/characters ki honi chahiye');
+            return false;
+          }
+          return {
+            courierName: document.getElementById('swal-courier')?.value?.trim() || '',
+            trackingNumber: rawTracking || String(Date.now()).slice(-10),
+            estimatedDelivery: document.getElementById('swal-est-date')?.value || '',
+            adminNote: document.getElementById('swal-ship-note')?.value?.trim() || '',
+          };
+        },
       });
       if (!res.isConfirmed) return;
       adminNote = res.value?.adminNote || '';
@@ -290,7 +297,7 @@ export default function AdminStoreOrders() {
                     onClick={() => handleUpdateStatus(ord, 'shipped')}
                     className="btn-secondary py-1.5 px-3 text-xs text-indigo-700 border-indigo-200 hover:bg-indigo-50"
                   >
-                    <Truck className="h-3.5 w-3.5" /> Ship / Dispatch
+                    <Truck className="h-3.5 w-3.5" /> Shipped
                   </button>
                 )}
                 {(ord.status === 'accepted' || ord.status === 'shipped') && (

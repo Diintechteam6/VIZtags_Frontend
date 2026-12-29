@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal, Pagination } from '../../components/Common';
@@ -8,17 +8,119 @@ import { confirmAction } from '../../utils/confirmDialog';
 import { Plus, Search, FolderPlus, Edit2, QrCode, Printer, SlidersHorizontal, Trash2, ImagePlus, X, Package, Eye, ArrowLeft } from 'lucide-react';
 
 const DEFAULT_STORE_TAG_TYPES = [
-  { name: 'Barcode RFID Adhesive Tag', image: '/store/barcode-rfid-tag.jpg' },
-  { name: 'UHF Saree & Apparel Hang Tag', image: '/store/tag-hang.jpg' },
-  { name: 'UHF Thermal Adhesive Sticker Roll (50x25mm)', image: '/store/tag-roll.jpg' },
-  { name: 'UHF Warehouse / Carton Label Roll (75x50mm)', image: '/store/tag-roll.jpg' },
-  { name: 'Jewellery Flag RFID Tag', image: '/store/tag-jewellery-flag.jpg' },
-  { name: 'Ring & Earring Loop Jewellery RFID Tag', image: '/store/tag-jewellery-loop.jpg' },
-  { name: 'Wash Care Satin Fabric RFID Tag', image: '/store/tag-wash-care.jpg' },
-  { name: 'Anti-Theft Hard Pin RFID Tag (EAS + UHF)', image: '/store/tag-hard-pin.jpg' },
-  { name: 'On-Metal Rugged UHF RFID Tag', image: '/store/tag-on-metal.jpg' },
-  { name: 'HF / NFC Smart Tag Pack', image: '/store/tag-hf-nfc.jpg' },
+  {
+    name: 'RFID Hang Tag',
+    category: 'Apparel & Retail Hang Tags (UHF)',
+    tagSize: '50 × 85 mm',
+    description: 'Passive UHF 860–960 MHz printable paperboard hang tag with string/loop hole.',
+    usage: 'Sarees, garments, kurtas, denim, and showroom apparel.',
+    image: '/store/tag-hang.jpg',
+  },
+  {
+    name: 'RFID Sticker Label',
+    category: 'Thermal Adhesive Labels (UHF)',
+    tagSize: '50 × 25 mm',
+    description: 'Self-adhesive printable thermal UHF sticker roll with strong permanent glue.',
+    usage: 'Retail boxes, pouches, cosmetics, FMCG packs, and polybags.',
+    image: '/store/tag-roll.jpg',
+  },
+  {
+    name: 'RFID Fabric Tag',
+    category: 'Textile & Satin Labels (UHF)',
+    tagSize: '30 × 70 mm',
+    description: 'Soft stitchable satin-weave UHF fabric label, skin-safe and flexible.',
+    usage: 'Ethnic wear, shirts, trousers, bedding, and boutique clothing.',
+    image: '/store/tag-wash-care.jpg',
+  },
+  {
+    name: 'RFID Washable Tag',
+    category: 'Waterproof Washable Tags (UHF)',
+    tagSize: '55 × 15 mm',
+    description: 'Heat-sealed waterproof nylon/TPU UHF tag built for repeated home & dry-clean washes.',
+    usage: 'Uniforms, rental apparel, linens, and reusable textile inventory.',
+    image: '/store/tag-wash-care.jpg',
+  },
+  {
+    name: 'RFID Hard Tag',
+    category: 'Reusable ABS Hard Tags (UHF)',
+    tagSize: '52 × 44 mm',
+    description: 'Impact-resistant reusable ABS hard UHF tag with long read range and detachable pin.',
+    usage: 'Jackets, blazers, handbags, footwear, and showroom displays.',
+    image: '/store/tag-hard-pin.jpg',
+  },
+  {
+    name: 'RFID EAS Tag',
+    category: 'Dual-Frequency Anti-Theft Tags (EAS + UHF)',
+    tagSize: '48 × 42 mm',
+    description: 'Dual-technology UHF RFID + EAS gate-alarm anti-theft hard pin security tag.',
+    usage: 'Showroom theft prevention, exit gate alarms, and premium retail.',
+    image: '/store/tag-hard-pin.jpg',
+  },
+  {
+    name: 'RFID Jewelry Tag',
+    category: 'Micro Jewellery Tags (UHF)',
+    tagSize: '26 × 12 mm',
+    description: 'Ultra-compact non-adhesive flag UHF inlay safe for delicate gold & diamond finishes.',
+    usage: 'Gold necklaces, diamond rings, earrings, bangles, and chains.',
+    image: '/store/tag-jewellery-flag.jpg',
+  },
+  {
+    name: 'RFID Laundry Tag',
+    category: 'Industrial Laundry Tags (PPS / Silicone UHF)',
+    tagSize: '70 × 15 mm',
+    description: 'High-temperature silicone/PPS encapsulated UHF tag rated up to 200°C & 200+ wash cycles.',
+    usage: 'Hotel linens, hospital uniforms, commercial laundry, and textile rental.',
+    image: '/store/tag-wash-care.jpg',
+  },
+  {
+    name: 'Barcode RFID Adhesive Tag',
+    category: 'Printable Barcode + RFID Labels (UHF)',
+    tagSize: '60 × 30 mm',
+    description: 'Printable barcode + QR + UHF RFID adhesive label for hybrid POS & RFID scanning.',
+    usage: 'Apparel boxes, barcodes + RFID billing counters, and general retail.',
+    image: '/store/barcode-rfid-tag.jpg',
+  },
+  {
+    name: 'UHF Warehouse / Carton Label Roll (75x50mm)',
+    category: 'Thermal Adhesive Labels (UHF)',
+    tagSize: '75 × 50 mm',
+    description: 'Long-range wide-format thermal UHF label for bulk cartons and warehouse pallets.',
+    usage: 'Warehouse racks, master cartons, dispatch boxes, and logistics.',
+    image: '/store/tag-roll.jpg',
+  },
+  {
+    name: 'Ring & Earring Loop Jewellery RFID Tag',
+    category: 'Micro Jewellery Tags (UHF)',
+    tagSize: '65 × 12 mm',
+    description: 'Micro UHF inlay with tear-proof synthetic loop for narrow rings and earpieces.',
+    usage: 'Rings, earrings, nose pins, chains, and delicate ornaments.',
+    image: '/store/tag-jewellery-loop.jpg',
+  },
+  {
+    name: 'On-Metal Rugged UHF RFID Tag',
+    category: 'On-Metal Industrial Tags (UHF)',
+    tagSize: '80 × 25 mm',
+    description: 'Anti-metal ferrite-shielded rugged UHF tag that reads reliably on metallic surfaces.',
+    usage: 'Metal racks, jewellery trays, electronics, tools, and machinery.',
+    image: '/store/tag-on-metal.jpg',
+  },
+  {
+    name: 'HF / NFC Smart Tag Pack',
+    category: 'HF / NFC Smart Tags (13.56 MHz)',
+    tagSize: '30 × 30 mm',
+    description: '13.56 MHz HF/NFC smart tag compatible with smartphones and counter NFC readers.',
+    usage: 'Smart product authentication, counter tap, and NFC verification.',
+    image: '/store/tag-hf-nfc.jpg',
+  },
 ];
+
+const LEGACY_TAG_NAME_MAP = {
+  'uhf saree & apparel hang tag': 'RFID Hang Tag',
+  'uhf thermal adhesive sticker roll (50x25mm)': 'RFID Sticker Label',
+  'wash care satin fabric rfid tag': 'RFID Fabric Tag',
+  'anti-theft hard pin rfid tag (eas + uhf)': 'RFID EAS Tag',
+  'jewellery flag rfid tag': 'RFID Jewelry Tag',
+};
 
 function fileToCompressedProductImage(file) {
   return new Promise((resolve, reject) => {
@@ -66,10 +168,11 @@ export default function ProductsPage() {
   const [editingId, setEditingId] = useState(null);
   const [skuManuallyEdited, setSkuManuallyEdited] = useState(false);
   const [openActionId, setOpenActionId] = useState(null);
-  const [qrProduct, setQrProduct] = useState(null);
   const [storeTagTypes, setStoreTagTypes] = useState(DEFAULT_STORE_TAG_TYPES);
   const { productId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isPrintView = location.pathname.endsWith('/print');
   const [labelSize, setLabelSize] = useState(DEFAULT_STORE_TAG_TYPES[0].name);
   const [selectedDetailEpcs, setSelectedDetailEpcs] = useState([]);
 
@@ -109,25 +212,39 @@ export default function ProductsPage() {
       setProducts(pRes.data.products);
       setCategories(cRes.data.categories);
       const storeProds = storeRes?.data?.products || [];
-      const tagOptions = storeProds
+      const defaultByName = new Map(DEFAULT_STORE_TAG_TYPES.map((t) => [t.name.toLowerCase(), t]));
+      const backendOpts = storeProds
         .filter((sp) => {
           const cat = (sp.category || '').toLowerCase();
           const name = (sp.name || '').toLowerCase();
           const isGunOrRibbon = cat.includes('gun') || cat.includes('fastener') || cat.includes('ribbon') || name.includes('gun');
           return !isGunOrRibbon && (cat.includes('tag') || cat.includes('label') || cat.includes('nfc'));
         })
-        .map((sp) => ({ name: sp.name, image: sp.image || '/store/tag-hang.jpg' }))
+        .map((sp) => {
+          const rawName = (sp.name || '').trim();
+          const canonicalName = LEGACY_TAG_NAME_MAP[rawName.toLowerCase()] || rawName;
+          const preset = defaultByName.get(canonicalName.toLowerCase());
+          return {
+            name: canonicalName,
+            category: preset?.category || sp.category || 'RFID Tags',
+            tagSize: preset?.tagSize || sp.tagSize || '',
+            description: preset?.description || sp.description || sp.specs || '',
+            usage: preset?.usage || sp.usage || '',
+            image: preset?.image || sp.image || '/store/tag-hang.jpg',
+          };
+        })
         .filter((t) => t.name);
-      if (tagOptions.length > 0) {
-        const seen = new Set();
-        const uniqueOpts = tagOptions.filter((t) => {
-          if (seen.has(t.name)) return false;
-          seen.add(t.name);
-          return true;
-        });
-        setStoreTagTypes(uniqueOpts);
-        setLabelSize((prev) => (seen.has(prev) ? prev : uniqueOpts[0].name));
-      }
+
+      const merged = [...DEFAULT_STORE_TAG_TYPES, ...backendOpts];
+      const seen = new Set();
+      const uniqueOpts = merged.filter((t) => {
+        const key = t.name.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      setStoreTagTypes(uniqueOpts);
+      setLabelSize((prev) => (uniqueOpts.some((t) => t.name === prev) ? prev : uniqueOpts[0].name));
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load products');
     } finally {
@@ -205,18 +322,19 @@ export default function ProductsPage() {
     try {
       if (editingId) {
         await api.put(`/products/${editingId}`, prodForm);
+        setShowProdModal(false);
+        loadData();
       } else {
         const res = await api.post('/products', prodForm);
-        if (res.data?.product) {
+        setShowProdModal(false);
+        await loadData();
+        if (res.data?.product?._id) {
           const createdTags = res.data.tags || (res.data.tag ? [res.data.tag] : []);
-          setQrProduct({
-            ...res.data.product,
-            activeTags: createdTags,
+          navigate(`/client/products/${res.data.product._id}/print`, {
+            state: { epcs: createdTags.map((t) => t.EPC) },
           });
         }
       }
-      setShowProdModal(false);
-      loadData();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to save product');
     }
@@ -422,7 +540,266 @@ export default function ProductsPage() {
 
       <ErrorAlert message={error} onClose={() => setError('')} />
 
-      {productId ? (() => {
+      {productId && isPrintView ? (() => {
+        const baseProduct = products.find((p) => p._id === productId);
+        if (!baseProduct) {
+          return (
+            <div className="card p-8 text-center space-y-3">
+              <p className="text-sm text-slate-600">Product not found.</p>
+              <button type="button" onClick={() => navigate('/client/products')} className="btn-secondary mx-auto">
+                <ArrowLeft className="h-4 w-4" /> Back to Products
+              </button>
+            </div>
+          );
+        }
+        const selectedEpcs = Array.isArray(location.state?.epcs) ? location.state.epcs : null;
+        const filteredTags =
+          selectedEpcs && selectedEpcs.length > 0
+            ? (baseProduct.activeTags || []).filter((t) => selectedEpcs.includes(t.EPC))
+            : baseProduct.activeTags || [];
+        const qrProduct = { ...baseProduct, activeTags: filteredTags };
+        const selectedTagObj =
+          storeTagTypes.find((t) => t.name === labelSize) || storeTagTypes[0];
+
+        return (
+          <div className="space-y-4">
+            {/* Full-Page Header */}
+            <div className="card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => navigate(`/client/products/${productId}`)}
+                  className="btn-secondary py-1.5 px-3 text-xs shrink-0"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" /> Back
+                </button>
+                <div className="min-w-0">
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900 truncate">
+                    {qrProduct.productName}
+                  </h2>
+                  <p className="text-xs text-slate-500 font-mono">
+                    SKU: {qrProduct.SKU}
+                    {qrProduct.rackLocation ? ` • ${qrProduct.rackLocation}` : ''}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <select
+                  value={labelSize}
+                  onChange={(e) => setLabelSize(e.target.value)}
+                  className="input-field py-1.5 px-2.5 text-xs w-auto max-w-[240px]"
+                  title="Select Store Tag Type"
+                >
+                  {storeTagTypes.map((tagOpt) => (
+                    <option key={tagOpt.name} value={tagOpt.name}>
+                      {tagOpt.name}
+                    </option>
+                  ))}
+                </select>
+                <span className="inline-flex items-center rounded-full bg-[#F2E6D4] px-3 py-1 text-xs font-bold text-[#5A010E] shrink-0">
+                  {qrProduct.activeTags?.length || 0} {qrProduct.activeTags?.length === 1 ? 'Label' : 'Labels'}
+                </span>
+                <button type="button" onClick={() => window.print()} className="btn-primary py-1.5 px-4 text-xs">
+                  <Printer className="h-4 w-4" /> Print {qrProduct.activeTags?.length > 1 ? 'All Labels' : 'Label'}
+                </button>
+              </div>
+            </div>
+
+            {/* Selected Store Tag Specs Strip */}
+            <div className="card bg-[#FAF6F0] border-[#5A010E]/15 p-4 flex items-start gap-3">
+              {selectedTagObj?.image && (
+                <img
+                  src={selectedTagObj.image}
+                  alt={selectedTagObj.name}
+                  className="h-12 w-12 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
+                />
+              )}
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-bold text-[#5A010E]">
+                    {selectedTagObj?.name || labelSize}
+                  </p>
+                  {selectedTagObj?.category && (
+                    <span className="rounded-full bg-white border border-slate-200 px-2.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                      {selectedTagObj.category}
+                    </span>
+                  )}
+                  {selectedTagObj?.tagSize && (
+                    <span className="rounded-md bg-[#5A010E] text-[#F2E6D4] px-2 py-0.5 text-[10px] font-bold">
+                      {selectedTagObj.tagSize}
+                    </span>
+                  )}
+                </div>
+                {selectedTagObj?.usage && (
+                  <p className="text-[11px] text-slate-500">
+                    <strong className="text-slate-700">Usage:</strong> {selectedTagObj.usage}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <style>{`
+              @media print {
+                body * {
+                  visibility: hidden !important;
+                }
+                #rfid-tags-print-area,
+                #rfid-tags-print-area * {
+                  visibility: visible !important;
+                }
+                #rfid-tags-print-area {
+                  position: fixed !important;
+                  left: 0 !important;
+                  top: 0 !important;
+                  width: 100% !important;
+                  max-height: none !important;
+                  overflow: visible !important;
+                  padding: 8px !important;
+                  background: #ffffff !important;
+                }
+              }
+            `}</style>
+
+            <div className="card p-4 sm:p-5">
+              <div
+                id="rfid-tags-print-area"
+                className={
+                  (qrProduct.activeTags?.length || 0) > 1
+                    ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'
+                    : 'max-w-sm mx-auto space-y-3'
+                }
+              >
+                {(qrProduct.activeTags?.length > 0
+                  ? qrProduct.activeTags
+                  : [{ _id: 'none', EPC: 'No Tag Assigned' }]
+                ).map((tag, idx, arr) => {
+                  const lowerType = labelSize.toLowerCase();
+                  const qrValue = JSON.stringify({
+                    sku: qrProduct.SKU,
+                    name: qrProduct.productName,
+                    epc: tag.EPC,
+                    rack: qrProduct.rackLocation || '',
+                    price: qrProduct.sellingPrice || 0,
+                    tagType: labelSize,
+                  });
+                  const priceStr = `₹${Number(qrProduct.sellingPrice || 0).toLocaleString('en-IN')}`;
+                  const isJewellery =
+                    lowerType.includes('jewellery') || lowerType.includes('jewelry') || lowerType.includes('flag') || lowerType.includes('loop');
+                  const isBarcode = lowerType.includes('barcode');
+                  const isHangOrFabric =
+                    lowerType.includes('hang') || lowerType.includes('wash') || lowerType.includes('fabric') || lowerType.includes('laundry');
+                  const isCarton = lowerType.includes('carton') || lowerType.includes('warehouse');
+
+                  if (isJewellery) {
+                    return (
+                      <div
+                        key={tag._id || idx}
+                        className="rounded-xl border border-dashed border-[#5A010E]/35 bg-[#FAF6F0] p-2.5 flex items-center gap-2.5"
+                      >
+                        <div className="bg-white p-1.5 rounded-lg border border-slate-200 shrink-0">
+                          <QRCodeSVG value={qrValue} size={56} />
+                        </div>
+                        <div className="flex-1 min-w-0 text-left space-y-0.5">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[10px] font-bold text-[#5A010E] bg-[#F2E6D4] px-1.5 py-0.5 rounded">
+                              {arr.length > 1 ? `#${idx + 1}` : qrProduct.SKU}
+                            </span>
+                            <span className="text-xs font-extrabold text-slate-900">{priceStr}</span>
+                          </div>
+                          <p className="text-[11px] font-bold text-slate-900 truncate">{qrProduct.productName}</p>
+                          <p className="font-mono text-[9px] text-slate-600 truncate">{tag.EPC}</p>
+                        </div>
+                        <div className="w-5 h-1.5 rounded-full bg-slate-300/80 shrink-0" title="Tag Tail / Loop" />
+                      </div>
+                    );
+                  }
+
+                  if (isBarcode) {
+                    return (
+                      <div
+                        key={tag._id || idx}
+                        className="rounded-xl border border-slate-300 bg-white p-3 flex items-center gap-3 shadow-2xs"
+                      >
+                        <div className="p-1 rounded-md border border-slate-200 shrink-0">
+                          <QRCodeSVG value={qrValue} size={64} />
+                        </div>
+                        <div className="flex-1 min-w-0 text-left space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-slate-900 truncate">{qrProduct.productName}</p>
+                            <span className="text-xs font-extrabold text-[#5A010E] shrink-0">{priceStr}</span>
+                          </div>
+                          <p className="text-[10px] text-slate-500">
+                            SKU: {qrProduct.SKU}
+                            {qrProduct.rackLocation ? ` • ${qrProduct.rackLocation}` : ''}
+                          </p>
+                          <div className="h-3.5 w-full rounded-sm bg-[repeating-linear-gradient(90deg,#1e293b_0px,#1e293b_2px,transparent_2px,transparent_4px)] opacity-80" />
+                          <p className="font-mono text-[9px] text-slate-600 truncate">{tag.EPC}</p>
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  if (isHangOrFabric) {
+                    return (
+                      <div
+                        key={tag._id || idx}
+                        className="rounded-xl border border-dashed border-[#5A010E]/35 bg-[#FAF6F0] p-3 flex flex-col items-center text-center gap-2 max-w-[220px] mx-auto w-full"
+                      >
+                        <div className="h-3 w-3 rounded-full border-2 border-[#5A010E]/40 bg-white" title="Tag Hole" />
+                        <div className="w-full flex items-center justify-between text-[10px]">
+                          <span className="font-bold text-[#5A010E]">{qrProduct.SKU}</span>
+                          <span className="font-extrabold text-slate-900 text-xs">{priceStr}</span>
+                        </div>
+                        <div className="bg-white p-1.5 rounded-lg border border-slate-200">
+                          <QRCodeSVG value={qrValue} size={76} />
+                        </div>
+                        <p className="font-bold text-xs text-slate-900 truncate w-full">{qrProduct.productName}</p>
+                        {qrProduct.rackLocation && (
+                          <p className="text-[10px] font-semibold text-[#5A010E] truncate w-full">
+                            {qrProduct.rackLocation}
+                          </p>
+                        )}
+                        <p className="font-mono text-[9px] bg-white border border-slate-200 rounded px-1.5 py-0.5 text-slate-700 w-full truncate">
+                          {tag.EPC}
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={tag._id || idx}
+                      className="rounded-xl border border-dashed border-[#5A010E]/35 bg-[#FAF6F0] p-3 flex items-center gap-3"
+                    >
+                      <div className="bg-white p-1.5 rounded-lg border border-slate-200 shrink-0">
+                        <QRCodeSVG value={qrValue} size={isCarton ? 84 : 72} />
+                      </div>
+                      <div className="flex-1 min-w-0 text-left space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="rounded-full bg-[#5A010E] px-2 py-0.5 text-[10px] font-bold text-[#F5C542]">
+                            {arr.length > 1 ? `Piece ${idx + 1}/${arr.length}` : qrProduct.SKU}
+                          </span>
+                          <span className="font-extrabold text-slate-900 text-xs">{priceStr}</span>
+                        </div>
+                        <p className="font-bold text-xs text-slate-900 truncate">{qrProduct.productName}</p>
+                        {qrProduct.rackLocation && (
+                          <p className="text-[10px] font-semibold text-[#5A010E] truncate">
+                            {qrProduct.rackLocation}
+                          </p>
+                        )}
+                        <p className="font-mono text-[9px] bg-white border border-slate-200 rounded px-1.5 py-0.5 text-slate-700 truncate">
+                          {tag.EPC}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })() : productId ? (() => {
         const detailProduct = products.find((p) => p._id === productId);
         if (!detailProduct) {
           return (
@@ -472,7 +849,9 @@ export default function ProductsPage() {
                       selectedDetailEpcs.length > 0
                         ? detailProduct.activeTags.filter((t) => selectedDetailEpcs.includes(t.EPC))
                         : detailProduct.activeTags;
-                    setQrProduct({ ...detailProduct, activeTags: tagsToPrint });
+                    navigate(`/client/products/${detailProduct._id}/print`, {
+                      state: { epcs: tagsToPrint.map((t) => t.EPC) },
+                    });
                   }}
                   className="btn-primary py-2 px-4 text-xs"
                 >
@@ -515,94 +894,110 @@ export default function ProductsPage() {
               </div>
             </div>
 
-            <div className="card p-4 sm:p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-                {(detailProduct.activeTags?.length || 0) > 0 ? (
-                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={
-                        detailProduct.activeTags.length > 0 &&
-                        selectedDetailEpcs.length === detailProduct.activeTags.length
-                      }
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setSelectedDetailEpcs(detailProduct.activeTags.map((t) => t.EPC));
-                        } else {
-                          setSelectedDetailEpcs([]);
-                        }
-                      }}
-                      className="rounded border-slate-300 text-[#5A010E]"
-                    />
-                    Select All ({detailProduct.activeTags.length})
-                  </label>
-                ) : (
-                  <span className="text-xs font-semibold text-slate-600">RFID Tags</span>
-                )}
-              </div>
-
-              <div className="space-y-2">
-                {(detailProduct.activeTags || []).map((tag, idx) => {
-                  const isChecked = selectedDetailEpcs.includes(tag.EPC);
-                  return (
-                    <div
-                      key={tag._id || tag.EPC}
-                      className={`rounded-xl border px-3.5 py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 transition-colors ${
-                        isChecked
-                          ? 'bg-[#FAF6F0] border-[#5A010E]/30'
-                          : 'bg-slate-50/60 border-slate-200/80 hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setSelectedDetailEpcs((prev) => [...prev, tag.EPC]);
-                            } else {
-                              setSelectedDetailEpcs((prev) => prev.filter((epc) => epc !== tag.EPC));
+            <div className="card overflow-hidden">
+              {(detailProduct.activeTags?.length || 0) > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#FAF6F0] text-[11px] font-bold uppercase text-slate-600 border-b border-slate-200">
+                      <tr>
+                        <th className="px-4 py-3 w-12">
+                          <input
+                            type="checkbox"
+                            checked={
+                              detailProduct.activeTags.length > 0 &&
+                              selectedDetailEpcs.length === detailProduct.activeTags.length
                             }
-                          }}
-                          className="rounded border-slate-300 text-[#5A010E] shrink-0"
-                        />
-                        <span className="inline-flex h-6 px-2 items-center justify-center rounded-md bg-[#F2E6D4] text-[11px] font-bold text-[#5A010E] shrink-0">
-                          #{idx + 1}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-semibold text-slate-900 truncate">
-                            {detailProduct.productName} •{' '}
-                            <span className="text-slate-500 font-normal">{detailProduct.SKU}</span>
-                          </p>
-                          <p className="text-[11px] text-slate-500">
-                            ₹{Number(detailProduct.sellingPrice || 0).toLocaleString('en-IN')}
-                            {detailProduct.rackLocation ? ` • ${detailProduct.rackLocation}` : ''}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2.5 shrink-0 w-full sm:w-auto justify-between sm:justify-end">
-                        <span className="font-mono text-xs font-semibold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1">
-                          {tag.EPC}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setQrProduct({ ...detailProduct, activeTags: [tag] })}
-                          className="btn-secondary py-1 px-2.5 text-xs shrink-0"
-                          title="Print Preview"
-                        >
-                          <Eye className="h-3.5 w-3.5" /> Print Preview
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-                {(detailProduct.activeTags?.length || 0) === 0 && (
-                  <div className="rounded-xl border border-dashed border-slate-200 py-8 text-center text-xs text-slate-500">
-                    No active RFID tags assigned to this product yet.
-                  </div>
-                )}
-              </div>
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedDetailEpcs(detailProduct.activeTags.map((t) => t.EPC));
+                              } else {
+                                setSelectedDetailEpcs([]);
+                              }
+                            }}
+                            className="rounded border-slate-300 text-[#5A010E]"
+                            title={`Select All (${detailProduct.activeTags.length})`}
+                          />
+                        </th>
+                        <th className="px-3 py-3 w-20">Piece #</th>
+                        <th className="px-4 py-3">EPC Identifier</th>
+                        <th className="px-4 py-3">Tag Type</th>
+                        <th className="px-4 py-3">Assigned At</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3 text-right">Print Preview</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {detailProduct.activeTags.map((tag, idx) => {
+                        const isChecked = selectedDetailEpcs.includes(tag.EPC);
+                        return (
+                          <tr
+                            key={tag._id || tag.EPC}
+                            className={isChecked ? 'bg-[#FAF6F0]/70' : 'hover:bg-slate-50/70'}
+                          >
+                            <td className="px-4 py-2.5">
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setSelectedDetailEpcs((prev) => [...prev, tag.EPC]);
+                                  } else {
+                                    setSelectedDetailEpcs((prev) => prev.filter((epc) => epc !== tag.EPC));
+                                  }
+                                }}
+                                className="rounded border-slate-300 text-[#5A010E]"
+                              />
+                            </td>
+                            <td className="px-3 py-2.5">
+                              <span className="inline-flex h-6 px-2 items-center justify-center rounded-md bg-[#F2E6D4] text-[11px] font-bold text-[#5A010E]">
+                                #{idx + 1}
+                              </span>
+                            </td>
+                            <td className="px-4 py-2.5 font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
+                              {tag.EPC}
+                            </td>
+                            <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">
+                              {tag.tagType || detailProduct.tagType || 'Passive UHF'}
+                            </td>
+                            <td className="px-4 py-2.5 text-[11px] text-slate-500 whitespace-nowrap">
+                              {tag.assignedAt || tag.createdAt
+                                ? new Date(tag.assignedAt || tag.createdAt).toLocaleString('en-IN', {
+                                    day: '2-digit',
+                                    month: 'short',
+                                    year: 'numeric',
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                  })
+                                : '—'}
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <StatusBadge status={tag.status || 'active'} />
+                            </td>
+                            <td className="px-4 py-2.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  navigate(`/client/products/${detailProduct._id}/print`, {
+                                    state: { epcs: [tag.EPC] },
+                                  })
+                                }
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#5A010E] hover:bg-[#FAF6F0] hover:border-[#5A010E]/30 transition-colors"
+                                title="Print Preview"
+                              >
+                                <Eye className="h-4 w-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="p-8 text-center text-xs text-slate-500">
+                  No active RFID tags assigned to this product yet.
+                </div>
+              )}
             </div>
           </div>
         );
@@ -1483,245 +1878,6 @@ export default function ProductsPage() {
         </>
       )}
 
-      {/* Tag & QR Code Label Preview Modal */}
-      {qrProduct &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6"
-            onClick={() => setQrProduct(null)}
-          >
-            <div
-              className={`bg-white rounded-2xl w-full p-5 sm:p-6 shadow-2xl max-h-[88vh] flex flex-col gap-4 ${
-                (qrProduct.activeTags?.length || 0) > 1 ? 'max-w-3xl' : 'max-w-sm'
-              }`}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                <div className="text-left min-w-0">
-                  <h2 className="text-base sm:text-lg font-bold text-slate-900 truncate">
-                    {qrProduct.productName}
-                  </h2>
-                  <p className="text-xs text-slate-500 font-mono">
-                    SKU: {qrProduct.SKU}
-                    {qrProduct.rackLocation ? ` • ${qrProduct.rackLocation}` : ''}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <select
-                    value={labelSize}
-                    onChange={(e) => setLabelSize(e.target.value)}
-                    className="input-field py-1.5 px-2.5 text-xs w-auto max-w-[230px]"
-                    title="Select Store Tag Type"
-                  >
-                    {storeTagTypes.map((tagOpt) => (
-                      <option key={tagOpt.name} value={tagOpt.name}>
-                        {tagOpt.name}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="inline-flex items-center rounded-full bg-[#F2E6D4] px-3 py-1 text-xs font-bold text-[#5A010E] shrink-0">
-                    {qrProduct.activeTags?.length || 0} {qrProduct.activeTags?.length === 1 ? 'Label' : 'Labels'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Selected Store Tag Preview Strip (fixed card size, tag changes cleanly) */}
-              {(() => {
-                const selectedTagObj =
-                  storeTagTypes.find((t) => t.name === labelSize) || storeTagTypes[0];
-                return (
-                  <div className="flex items-center gap-2.5 rounded-xl bg-[#FAF6F0] border border-[#5A010E]/15 px-3 py-2">
-                    {selectedTagObj?.image && (
-                      <img
-                        src={selectedTagObj.image}
-                        alt={selectedTagObj.name}
-                        className="h-9 w-9 rounded-lg object-cover border border-slate-200 bg-white shrink-0"
-                      />
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Selected Print Tag
-                      </p>
-                      <p className="text-xs font-bold text-[#5A010E] truncate">
-                        {selectedTagObj?.name || labelSize}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              <style>{`
-                @media print {
-                  body * {
-                    visibility: hidden !important;
-                  }
-                  #rfid-tags-print-area,
-                  #rfid-tags-print-area * {
-                    visibility: visible !important;
-                  }
-                  #rfid-tags-print-area {
-                    position: fixed !important;
-                    left: 0 !important;
-                    top: 0 !important;
-                    width: 100% !important;
-                    max-height: none !important;
-                    overflow: visible !important;
-                    padding: 8px !important;
-                    background: #ffffff !important;
-                  }
-                }
-              `}</style>
-              <div
-                id="rfid-tags-print-area"
-                className={`overflow-y-auto pr-1 ${
-                  (qrProduct.activeTags?.length || 0) > 1
-                    ? 'grid grid-cols-1 sm:grid-cols-2 gap-3'
-                    : 'space-y-3'
-                }`}
-              >
-                {(qrProduct.activeTags?.length > 0
-                  ? qrProduct.activeTags
-                  : [{ _id: 'none', EPC: 'No Tag Assigned' }]
-                ).map((tag, idx, arr) => {
-                  const lowerType = labelSize.toLowerCase();
-                  const qrValue = JSON.stringify({
-                    sku: qrProduct.SKU,
-                    name: qrProduct.productName,
-                    epc: tag.EPC,
-                    rack: qrProduct.rackLocation || '',
-                    price: qrProduct.sellingPrice || 0,
-                    tagType: labelSize,
-                  });
-                  const priceStr = `₹${Number(qrProduct.sellingPrice || 0).toLocaleString('en-IN')}`;
-                  const isJewellery =
-                    lowerType.includes('jewellery') || lowerType.includes('flag') || lowerType.includes('loop');
-                  const isBarcode = lowerType.includes('barcode');
-                  const isHangOrFabric =
-                    lowerType.includes('hang') || lowerType.includes('wash care') || lowerType.includes('fabric');
-                  const isCarton = lowerType.includes('carton') || lowerType.includes('warehouse');
-
-                  if (isJewellery) {
-                    /* Compact Flag / Loop Tag Layout: small QR on left flag + details on right */
-                    return (
-                      <div
-                        key={tag._id || idx}
-                        className="rounded-xl border border-dashed border-[#5A010E]/35 bg-[#FAF6F0] p-2.5 flex items-center gap-2.5"
-                      >
-                        <div className="bg-white p-1.5 rounded-lg border border-slate-200 shrink-0">
-                          <QRCodeSVG value={qrValue} size={56} />
-                        </div>
-                        <div className="flex-1 min-w-0 text-left space-y-0.5">
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="text-[10px] font-bold text-[#5A010E] bg-[#F2E6D4] px-1.5 py-0.5 rounded">
-                              {arr.length > 1 ? `#${idx + 1}` : qrProduct.SKU}
-                            </span>
-                            <span className="text-xs font-extrabold text-slate-900">{priceStr}</span>
-                          </div>
-                          <p className="text-[11px] font-bold text-slate-900 truncate">{qrProduct.productName}</p>
-                          <p className="font-mono text-[9px] text-slate-600 truncate">{tag.EPC}</p>
-                        </div>
-                        <div className="w-5 h-1.5 rounded-full bg-slate-300/80 shrink-0" title="Tag Tail / Loop" />
-                      </div>
-                    );
-                  }
-
-                  if (isBarcode) {
-                    /* Horizontal Barcode + QR Sticker Layout */
-                    return (
-                      <div
-                        key={tag._id || idx}
-                        className="rounded-xl border border-slate-300 bg-white p-3 flex items-center gap-3 shadow-2xs"
-                      >
-                        <div className="p-1 rounded-md border border-slate-200 shrink-0">
-                          <QRCodeSVG value={qrValue} size={64} />
-                        </div>
-                        <div className="flex-1 min-w-0 text-left space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-bold text-slate-900 truncate">{qrProduct.productName}</p>
-                            <span className="text-xs font-extrabold text-[#5A010E] shrink-0">{priceStr}</span>
-                          </div>
-                          <p className="text-[10px] text-slate-500">
-                            SKU: {qrProduct.SKU}
-                            {qrProduct.rackLocation ? ` • ${qrProduct.rackLocation}` : ''}
-                          </p>
-                          <div className="h-3.5 w-full rounded-sm bg-[repeating-linear-gradient(90deg,#1e293b_0px,#1e293b_2px,transparent_2px,transparent_4px)] opacity-80" />
-                          <p className="font-mono text-[9px] text-slate-600 truncate">{tag.EPC}</p>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  if (isHangOrFabric) {
-                    /* Vertical Hang Tag / Satin Fabric Tag with Eyelet Hole */
-                    return (
-                      <div
-                        key={tag._id || idx}
-                        className="rounded-xl border border-dashed border-[#5A010E]/35 bg-[#FAF6F0] p-3 flex flex-col items-center text-center gap-2 max-w-[220px] mx-auto w-full"
-                      >
-                        <div className="h-3 w-3 rounded-full border-2 border-[#5A010E]/40 bg-white" title="Tag Hole" />
-                        <div className="w-full flex items-center justify-between text-[10px]">
-                          <span className="font-bold text-[#5A010E]">{qrProduct.SKU}</span>
-                          <span className="font-extrabold text-slate-900 text-xs">{priceStr}</span>
-                        </div>
-                        <div className="bg-white p-1.5 rounded-lg border border-slate-200">
-                          <QRCodeSVG value={qrValue} size={76} />
-                        </div>
-                        <p className="font-bold text-xs text-slate-900 truncate w-full">{qrProduct.productName}</p>
-                        {qrProduct.rackLocation && (
-                          <p className="text-[10px] font-semibold text-[#5A010E] truncate w-full">
-                            {qrProduct.rackLocation}
-                          </p>
-                        )}
-                        <p className="font-mono text-[9px] bg-white border border-slate-200 rounded px-1.5 py-0.5 text-slate-700 w-full truncate">
-                          {tag.EPC}
-                        </p>
-                      </div>
-                    );
-                  }
-
-                  /* Standard Horizontal Sticker / Carton / On-Metal / NFC Label Layout */
-                  return (
-                    <div
-                      key={tag._id || idx}
-                      className="rounded-xl border border-dashed border-[#5A010E]/35 bg-[#FAF6F0] p-3 flex items-center gap-3"
-                    >
-                      <div className="bg-white p-1.5 rounded-lg border border-slate-200 shrink-0">
-                        <QRCodeSVG value={qrValue} size={isCarton ? 84 : 72} />
-                      </div>
-                      <div className="flex-1 min-w-0 text-left space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="rounded-full bg-[#5A010E] px-2 py-0.5 text-[10px] font-bold text-[#F5C542]">
-                            {arr.length > 1 ? `Piece ${idx + 1}/${arr.length}` : qrProduct.SKU}
-                          </span>
-                          <span className="font-extrabold text-slate-900 text-xs">{priceStr}</span>
-                        </div>
-                        <p className="font-bold text-xs text-slate-900 truncate">{qrProduct.productName}</p>
-                        {qrProduct.rackLocation && (
-                          <p className="text-[10px] font-semibold text-[#5A010E] truncate">
-                            {qrProduct.rackLocation}
-                          </p>
-                        )}
-                        <p className="font-mono text-[9px] bg-white border border-slate-200 rounded px-1.5 py-0.5 text-slate-700 truncate">
-                          {tag.EPC}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                <button type="button" onClick={() => setQrProduct(null)} className="btn-secondary">
-                  Close
-                </button>
-                <button type="button" onClick={() => window.print()} className="btn-primary">
-                  <Printer className="h-4 w-4" /> Print {qrProduct.activeTags?.length > 1 ? 'All Labels' : 'Label'}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
     </div>
   );
 }

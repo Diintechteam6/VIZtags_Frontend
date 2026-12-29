@@ -106,6 +106,11 @@ export function StatusBadge({ status }) {
     rejected: 'bg-rose-50 text-rose-700 border-rose-200',
     error: 'bg-rose-50 text-rose-700 border-rose-200',
     missing: 'bg-rose-50 text-rose-700 border-rose-200',
+    retired: 'bg-slate-100 text-slate-700 border-slate-200',
+  };
+
+  const labels = {
+    retired: 'Sold',
   };
 
   return (
@@ -114,7 +119,7 @@ export function StatusBadge({ status }) {
         styles[status] || 'bg-slate-100 text-slate-700 border-slate-200'
       }`}
     >
-      {status}
+      {labels[status] || status}
     </span>
   );
 }

@@ -79,6 +79,7 @@ export default function App() {
           <Route path="/client" element={<ProtectedRoute allowedRoles={['client']} loginPath="/client/login"><ClientDashboard /></ProtectedRoute>} />
           <Route path="/client/products" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ProductsPage /></ProtectedRoute>} />
           <Route path="/client/products/:productId" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ProductsPage /></ProtectedRoute>} />
+          <Route path="/client/products/:productId/print" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ProductsPage /></ProtectedRoute>} />
           <Route path="/client/rfid-tags" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><RfidTagsPage /></ProtectedRoute>} />
           <Route path="/client/printing" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><PrintingPage /></ProtectedRoute>} />
           <Route path="/client/scanning" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ScanningPage /></ProtectedRoute>} />

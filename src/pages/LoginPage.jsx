@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Radio, Lock, Mail, ArrowRight } from 'lucide-react';
+import { Radio, Lock, Mail, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { ErrorAlert, LoadingSpinner } from '../components/Common';
 
 const ROLE_META = {
@@ -30,6 +30,7 @@ export default function LoginPage({ expectedRole = null }) {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -80,8 +81,8 @@ export default function LoginPage({ expectedRole = null }) {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 p-4">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-8">
         <div className="flex items-center gap-3 mb-6">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl overflow-hidden bg-[#FDF6E9] p-0.5 shadow-md shrink-0">
-            <img src="/viztags-logo.jpg" alt="VizTags" className="h-full w-full object-contain rounded-lg" />
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl overflow-hidden bg-[#06112B] shadow-md shrink-0">
+            <img src="/viztags-logo.jpg" alt="VizTags" className="h-full w-full object-cover" />
           </div>
           <div>
             <h1 className="text-xl font-bold text-slate-900">{meta.title}</h1>
@@ -112,13 +113,21 @@ export default function LoginPage({ expectedRole = null }) {
             <div className="relative">
               <Lock className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="input-field pl-9"
+                className="input-field pl-9 pr-10"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                title={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
             </div>
           </div>
 

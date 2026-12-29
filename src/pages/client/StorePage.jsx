@@ -20,119 +20,196 @@ import {
   X,
   ArrowRight,
   Edit2,
+  Banknote,
+  Smartphone,
+  Landmark,
+  MapPin,
+  FileText,
 } from 'lucide-react';
 
 const STORE_CATALOG = [
-  // RFID Tags
-  {
-    id: 'tag-barcode-rfid-500',
-    name: 'Barcode RFID Adhesive Tag',
-    category: 'RFID Tags',
-    unitLabel: '₹1 / Tag (Min 500)',
-    price: 1,
-    mrp: 2,
-    minQty: 500,
-    image: '/store/barcode-rfid-tag.jpg',
-    specs: 'Printable barcode + RFID adhesive tag • ₹1 per tag • Minimum order: 500 tags',
-  },
+  // RFID Tags (8 Core Standard Types + Existing Store Tags — Unified, No Duplicates)
   {
     id: 'tag-uhf-hang-500',
-    name: 'UHF Saree & Apparel Hang Tag',
-    category: 'UHF Hang Tags',
+    name: 'RFID Hang Tag',
+    category: 'Apparel & Retail Hang Tags (UHF)',
+    tagSize: '50 × 85 mm',
     unitLabel: '₹2 / Tag (Min 500)',
     price: 2,
     mrp: 3,
     minQty: 500,
     image: '/store/tag-hang.jpg',
-    specs: 'Passive UHF 860-960 MHz • Printable hang tag with loop • Min 500 tags',
+    description: 'Passive UHF 860–960 MHz printable paperboard hang tag with string/loop hole.',
+    usage: 'Sarees, garments, kurtas, denim, and showroom apparel.',
+    specs: '50 × 85 mm • Passive UHF • Apparel, Sarees & Retail Hang Tag',
   },
   {
     id: 'tag-uhf-sticker-1000',
-    name: 'UHF Thermal Adhesive Sticker Roll (50x25mm)',
-    category: 'Thermal Sticker Labels',
+    name: 'RFID Sticker Label',
+    category: 'Thermal Adhesive Labels (UHF)',
+    tagSize: '50 × 25 mm',
     unitLabel: '₹1 / Tag (Min 500)',
     price: 1,
     mrp: 2,
     minQty: 500,
     image: '/store/tag-roll.jpg',
-    specs: 'Standard Retail 50x25mm • Strong adhesive for boxes & pouches • Min 500 tags',
-  },
-  {
-    id: 'tag-uhf-carton-500',
-    name: 'UHF Warehouse / Carton Label Roll (75x50mm)',
-    category: 'Thermal Sticker Labels',
-    unitLabel: '₹2 / Tag (Min 500)',
-    price: 2,
-    mrp: 3,
-    minQty: 500,
-    image: '/store/tag-roll.jpg',
-    specs: 'Long-range 75x50mm / 100x50mm • Ideal for racks & cartons • Min 500 tags',
-  },
-  {
-    id: 'tag-jewellery-flag-500',
-    name: 'Jewellery Flag RFID Tag',
-    category: 'Jewellery Tags',
-    unitLabel: '₹2 / Tag (Min 500)',
-    price: 2,
-    mrp: 4,
-    minQty: 500,
-    image: '/store/tag-jewellery-flag.jpg',
-    specs: 'Compact non-adhesive tail • Safe for delicate gold & diamond jewellery • Min 500 tags',
-  },
-  {
-    id: 'tag-jewellery-loop-500',
-    name: 'Ring & Earring Loop Jewellery RFID Tag',
-    category: 'Jewellery Tags',
-    unitLabel: '₹2 / Tag (Min 500)',
-    price: 2,
-    mrp: 4,
-    minQty: 500,
-    image: '/store/tag-jewellery-loop.jpg',
-    specs: 'Micro UHF inlay • Tear-proof synthetic loop for rings, chains & bangles • Min 500 tags',
+    description: 'Self-adhesive printable thermal UHF sticker roll with strong permanent glue.',
+    usage: 'Retail boxes, pouches, cosmetics, FMCG packs, and polybags.',
+    specs: '50 × 25 mm • Thermal Adhesive • Boxes, Pouches & Retail Packs',
   },
   {
     id: 'tag-wash-care-500',
-    name: 'Wash Care Satin Fabric RFID Tag',
-    category: 'Wash Care / Fabric Tags',
+    name: 'RFID Fabric Tag',
+    category: 'Textile & Satin Labels (UHF)',
+    tagSize: '30 × 70 mm',
     unitLabel: '₹2 / Tag (Min 500)',
     price: 2,
     mrp: 3,
     minQty: 500,
     image: '/store/tag-wash-care.jpg',
-    specs: 'Soft stitchable / iron-on fabric tag • Safe for sarees & garments • Min 500 tags',
+    description: 'Soft stitchable satin-weave UHF fabric label, skin-safe and flexible.',
+    usage: 'Ethnic wear, shirts, trousers, bedding, and boutique clothing.',
+    specs: '30 × 70 mm • Soft Satin Fabric • Sew-in Garment & Textile Tracking',
   },
   {
-    id: 'tag-hard-pin-500',
-    name: 'Anti-Theft Hard Pin RFID Tag (EAS + UHF)',
-    category: 'Metal / Hard Tags',
+    id: 'tag-washable-500',
+    name: 'RFID Washable Tag',
+    category: 'Waterproof Washable Tags (UHF)',
+    tagSize: '55 × 15 mm',
+    unitLabel: '₹3 / Tag (Min 500)',
+    price: 3,
+    mrp: 5,
+    minQty: 500,
+    image: '/store/tag-wash-care.jpg',
+    description: 'Heat-sealed waterproof nylon/TPU UHF tag built for repeated home & dry-clean washes.',
+    usage: 'Uniforms, rental apparel, linens, and reusable textile inventory.',
+    specs: '55 × 15 mm • Waterproof TPU • Uniforms, Dry-Clean & Reusable Textiles',
+  },
+  {
+    id: 'tag-hard-tag-500',
+    name: 'RFID Hard Tag',
+    category: 'Reusable ABS Hard Tags (UHF)',
+    tagSize: '52 × 44 mm',
     unitLabel: '₹4 / Tag (Min 500)',
     price: 4,
     mrp: 6,
     minQty: 500,
     image: '/store/tag-hard-pin.jpg',
-    specs: 'Reusable hard security tag with pin • Ideal for showroom garments • Min 500 tags',
+    description: 'Impact-resistant reusable ABS hard UHF tag with long read range and detachable pin.',
+    usage: 'Jackets, blazers, handbags, footwear, and showroom displays.',
+    specs: '52 × 44 mm • Reusable ABS Shell • High-Value Garments & Accessories',
+  },
+  {
+    id: 'tag-hard-pin-500',
+    name: 'RFID EAS Tag',
+    category: 'Dual-Frequency Anti-Theft Tags (EAS + UHF)',
+    tagSize: '48 × 42 mm',
+    unitLabel: '₹4 / Tag (Min 500)',
+    price: 4,
+    mrp: 6,
+    minQty: 500,
+    image: '/store/tag-hard-pin.jpg',
+    description: 'Dual-technology UHF RFID + EAS gate-alarm anti-theft hard pin security tag.',
+    usage: 'Showroom theft prevention, exit gate alarms, and premium retail.',
+    specs: '48 × 42 mm • EAS + UHF Dual Security • Anti-Theft Gate Protection',
+  },
+  {
+    id: 'tag-jewellery-flag-500',
+    name: 'RFID Jewelry Tag',
+    category: 'Micro Jewellery Tags (UHF)',
+    tagSize: '26 × 12 mm',
+    unitLabel: '₹2 / Tag (Min 500)',
+    price: 2,
+    mrp: 4,
+    minQty: 500,
+    image: '/store/tag-jewellery-flag.jpg',
+    description: 'Ultra-compact non-adhesive flag UHF inlay safe for delicate gold & diamond finishes.',
+    usage: 'Gold necklaces, diamond rings, earrings, bangles, and chains.',
+    specs: '26 × 12 mm • Non-Adhesive Flag Tail • Gold & Diamond Jewellery',
+  },
+  {
+    id: 'tag-laundry-500',
+    name: 'RFID Laundry Tag',
+    category: 'Industrial Laundry Tags (PPS / Silicone UHF)',
+    tagSize: '70 × 15 mm',
+    unitLabel: '₹4 / Tag (Min 500)',
+    price: 4,
+    mrp: 6,
+    minQty: 500,
+    image: '/store/tag-wash-care.jpg',
+    description: 'High-temperature silicone/PPS encapsulated UHF tag rated up to 200°C & 200+ wash cycles.',
+    usage: 'Hotel linens, hospital uniforms, commercial laundry, and textile rental.',
+    specs: '70 × 15 mm • High-Temp PPS/Silicone • Commercial & Industrial Laundry',
+  },
+  {
+    id: 'tag-barcode-rfid-500',
+    name: 'Barcode RFID Adhesive Tag',
+    category: 'Printable Barcode + RFID Labels (UHF)',
+    tagSize: '60 × 30 mm',
+    unitLabel: '₹1 / Tag (Min 500)',
+    price: 1,
+    mrp: 2,
+    minQty: 500,
+    image: '/store/barcode-rfid-tag.jpg',
+    description: 'Printable barcode + QR + UHF RFID adhesive label for hybrid POS & RFID scanning.',
+    usage: 'Apparel boxes, barcodes + RFID billing counters, and general retail.',
+    specs: '60 × 30 mm • Barcode + UHF Adhesive • Hybrid POS & RFID Counters',
+  },
+  {
+    id: 'tag-uhf-carton-500',
+    name: 'UHF Warehouse / Carton Label Roll (75x50mm)',
+    category: 'Thermal Adhesive Labels (UHF)',
+    tagSize: '75 × 50 mm',
+    unitLabel: '₹2 / Tag (Min 500)',
+    price: 2,
+    mrp: 3,
+    minQty: 500,
+    image: '/store/tag-roll.jpg',
+    description: 'Long-range wide-format thermal UHF label for bulk cartons and warehouse pallets.',
+    usage: 'Warehouse racks, master cartons, dispatch boxes, and logistics.',
+    specs: '75 × 50 mm • Long-Range UHF • Racks, Cartons & Logistics',
+  },
+  {
+    id: 'tag-jewellery-loop-500',
+    name: 'Ring & Earring Loop Jewellery RFID Tag',
+    category: 'Micro Jewellery Tags (UHF)',
+    tagSize: '65 × 12 mm',
+    unitLabel: '₹2 / Tag (Min 500)',
+    price: 2,
+    mrp: 4,
+    minQty: 500,
+    image: '/store/tag-jewellery-loop.jpg',
+    description: 'Micro UHF inlay with tear-proof synthetic loop for narrow rings and earpieces.',
+    usage: 'Rings, earrings, nose pins, chains, and delicate ornaments.',
+    specs: '65 × 12 mm • Tear-Proof Loop • Rings, Chains & Earrings',
   },
   {
     id: 'tag-on-metal-500',
     name: 'On-Metal Rugged UHF RFID Tag',
-    category: 'Metal / Hard Tags',
+    category: 'On-Metal Industrial Tags (UHF)',
+    tagSize: '80 × 25 mm',
     unitLabel: '₹3 / Tag (Min 500)',
     price: 3,
     mrp: 5,
     minQty: 500,
     image: '/store/tag-on-metal.jpg',
-    specs: 'Works on metal racks, jewellery trays & electronics boxes • Min 500 tags',
+    description: 'Anti-metal ferrite-shielded rugged UHF tag that reads reliably on metallic surfaces.',
+    usage: 'Metal racks, jewellery trays, electronics, tools, and machinery.',
+    specs: '80 × 25 mm • Anti-Metal Shielded • Metal Racks, Trays & Tools',
   },
   {
     id: 'tag-hf-nfc-200',
     name: 'HF / NFC Smart Tag Pack',
-    category: 'HF / NFC Tags',
+    category: 'HF / NFC Smart Tags (13.56 MHz)',
+    tagSize: '30 × 30 mm',
     unitLabel: '₹2 / Tag (Min 500)',
     price: 2,
     mrp: 3,
     minQty: 500,
     image: '/store/tag-hf-nfc.jpg',
-    specs: '13.56 MHz HF/NFC • Short-range counter & phone tap compatible • Min 500 tags',
+    description: '13.56 MHz HF/NFC smart tag compatible with smartphones and counter NFC readers.',
+    usage: 'Smart product authentication, counter tap, and NFC verification.',
+    specs: '30 × 30 mm • 13.56 MHz HF/NFC • Phone Tap & Counter Verification',
   },
 
   // RFID Printers
@@ -315,6 +392,21 @@ export default function StorePage() {
   const [orderStatusFilter, setOrderStatusFilter] = useState('all');
   const [orderSearch, setOrderSearch] = useState('');
   const [detailOrder, setDetailOrder] = useState(null);
+  const [showCartDrawer, setShowCartDrawer] = useState(false);
+
+  useEffect(() => {
+    const isOpen = Boolean(showCartDrawer && activeTab === 'shop' && cart.length > 0);
+    window.dispatchEvent(new CustomEvent('viztags-cart-drawer', { detail: { open: isOpen } }));
+  }, [showCartDrawer, activeTab, cart.length]);
+
+  useEffect(() => {
+    const closeHandler = () => setShowCartDrawer(false);
+    window.addEventListener('viztags-cart-drawer-close', closeHandler);
+    return () => {
+      window.removeEventListener('viztags-cart-drawer-close', closeHandler);
+      window.dispatchEvent(new CustomEvent('viztags-cart-drawer', { detail: { open: false } }));
+    };
+  }, []);
   const [seenOrderTabs, setSeenOrderTabs] = useState(() => {
     try {
       const raw = localStorage.getItem('viztags_store_seen_order_tabs');
@@ -477,6 +569,7 @@ export default function StorePage() {
       }
       return [...prev, { ...item, quantity: startQty }];
     });
+    setShowCartDrawer(true);
   };
 
   const updateCartQty = (id, delta) => {
@@ -756,13 +849,27 @@ export default function StorePage() {
 
                   <div className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
                     <div className="space-y-1">
-                      <p className="text-[11px] font-medium text-slate-400 truncate">
-                        {item.category} • {item.unitLabel}
-                      </p>
+                      <div className="flex items-center justify-between gap-1.5">
+                        <p className="text-[11px] font-medium text-slate-400 truncate">
+                          {item.category}
+                        </p>
+                        {item.tagSize && (
+                          <span className="rounded-md bg-[#F2E6D4]/80 px-1.5 py-0.5 text-[10px] font-bold text-[#5A010E] shrink-0">
+                            {item.tagSize}
+                          </span>
+                        )}
+                      </div>
                       <h3 className="text-[13px] font-semibold text-slate-900 leading-snug line-clamp-2 group-hover:text-[#5A010E] transition-colors">
                         {item.name}
                       </h3>
-                      <p className="text-[11px] text-slate-500 line-clamp-1">{item.specs}</p>
+                      <p className="text-[11px] text-slate-500 line-clamp-2">
+                        {item.description || item.specs}
+                      </p>
+                      {item.usage && (
+                        <p className="text-[10px] font-medium text-slate-600 line-clamp-1">
+                          <span className="text-[#5A010E] font-semibold">Usage:</span> {item.usage}
+                        </p>
+                      )}
                     </div>
 
                     <div className="pt-1.5 flex items-center justify-between gap-1.5 flex-nowrap">
@@ -834,59 +941,129 @@ export default function StorePage() {
             )}
           </div>
 
-          {/* Centered Floating Bottom Bar (slightly above bottom) showing Added Items + Names + Qty */}
-          {cart.length > 0 && (
-            <div className="sticky bottom-5 z-30 flex justify-center pt-2 px-3">
-              <div className="w-full max-w-xl rounded-2xl bg-white border border-[#5A010E]/20 shadow-2xl overflow-hidden ring-1 ring-black/5">
-                {/* Item Names & Qty List */}
-                <div className="px-3.5 py-2 bg-[#FAF6F0]/90 border-b border-[#5A010E]/10 flex flex-wrap items-center gap-1.5 max-h-24 overflow-y-auto">
+          {/* Right-Side Cart Popup Drawer (starts cleanly below top navbar) */}
+          {showCartDrawer &&
+            cart.length > 0 &&
+            createPortal(
+              <div className="fixed top-16 right-0 bottom-0 z-[90] w-full max-w-sm lg:w-80 bg-white border-l border-[#5A010E]/15 shadow-2xl flex flex-col">
+                <div className="px-4 py-2.5 border-b border-[#5A010E]/10 bg-gradient-to-r from-[#FAF6F0] to-white flex items-center justify-between gap-2 shrink-0">
+                  <div className="flex items-center gap-2">
+                    <div className="h-8 w-8 rounded-xl bg-[#5A010E] text-[#F2E6D4] flex items-center justify-center shrink-0 shadow-xs">
+                      <ShoppingCart className="h-4 w-4" />
+                    </div>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Added to Cart ({cart.length})
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowCartDrawer(false)}
+                    className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+                    title="Close"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-[#FAFAF9]/60">
                   {cart.map((c) => (
                     <div
                       key={c.id}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-white border border-slate-200/90 px-2.5 py-1 text-[11px] shadow-2xs"
+                      className="rounded-2xl border border-slate-200/80 bg-white p-3 flex items-center gap-3 shadow-2xs hover:border-[#5A010E]/25 transition-colors"
                     >
-                      <span className="font-semibold text-slate-900">{c.name}</span>
-                      <span className="rounded bg-[#F2E6D4] px-1.5 py-0.5 text-[10px] font-bold text-[#5A010E]">
-                        Qty: {c.quantity.toLocaleString('en-IN')}
-                      </span>
+                      {c.image ? (
+                        <img
+                          src={c.image}
+                          alt={c.name}
+                          className="h-14 w-14 rounded-xl object-cover border border-slate-200 bg-[#FAF6F0]/40 shrink-0"
+                        />
+                      ) : (
+                        <div className="h-14 w-14 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center text-slate-300 shrink-0">
+                          <Package className="h-5 w-5" />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="text-xs font-bold text-slate-900 truncate">{c.name}</p>
+                        <p className="text-[11px] text-slate-500">
+                          ₹{Number(c.price || 0).toLocaleString('en-IN')} / unit
+                        </p>
+                        <div className="flex items-center justify-between gap-2 pt-0.5">
+                          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50">
+                            <button
+                              type="button"
+                              onClick={() => updateCartQty(c.id, -1)}
+                              className="px-2 py-0.5 text-xs font-bold text-slate-700 hover:bg-white rounded-l-lg"
+                            >
+                              -
+                            </button>
+                            <span className="px-2 text-[11px] font-bold text-slate-900">
+                              {c.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => updateCartQty(c.id, 1)}
+                              className="px-2 py-0.5 text-xs font-bold text-slate-700 hover:bg-white rounded-r-lg"
+                            >
+                              +
+                            </button>
+                          </div>
+                          <span className="text-xs font-bold text-[#5A010E]">
+                            ₹{(Number(c.price || 0) * c.quantity).toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                      </div>
                       <button
                         type="button"
                         onClick={() => removeFromCart(c.id)}
-                        className="text-slate-400 hover:text-rose-600 ml-0.5"
+                        className="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 shrink-0"
                         title="Remove"
                       >
-                        <X className="h-3 w-3" />
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   ))}
                 </div>
 
-                {/* Bottom Action Strip */}
-                <div className="px-4 py-2.5 bg-[#5A010E] text-[#F2E6D4] flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="h-8 w-8 rounded-xl bg-[#F5C542] text-[#5A010E] flex items-center justify-center shrink-0">
-                      <ShoppingCart className="h-4 w-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-white truncate">
-                        {cart.length} {cart.length === 1 ? 'Item' : 'Items'} ({cartItemCount.toLocaleString('en-IN')} units)
-                      </p>
-                      <p className="text-[11px] text-[#F5C542] font-semibold">
-                        Total: ₹{cartTotal.toLocaleString('en-IN')} (COD)
-                      </p>
-                    </div>
+                <div className="p-4 border-t border-[#5A010E]/10 bg-white space-y-3 shrink-0 shadow-[0_-4px_12px_rgba(0,0,0,0.03)]">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-600">Total Payable</span>
+                    <span className="text-base font-extrabold text-[#5A010E]">
+                      ₹{cartTotal.toLocaleString('en-IN')}
+                    </span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setActiveTab('cart')}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#F5C542] hover:bg-[#f7cf5e] text-[#5A010E] px-3.5 py-2 text-xs font-bold shrink-0 transition-colors shadow-xs"
+                    onClick={() => {
+                      setShowCartDrawer(false);
+                      setActiveTab('cart');
+                    }}
+                    className="btn-primary w-full py-2.5 justify-center text-xs sm:text-sm shadow-sm"
                   >
-                    View Cart <ArrowRight className="h-3.5 w-3.5" />
+                    View Cart <ArrowRight className="h-4 w-4" />
                   </button>
+
+                  {/* VizTags Animated Brand Strip */}
+                  <div className="pt-1 flex items-center justify-center gap-2">
+                    <span className="relative flex h-2.5 w-2.5">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#F5C542] opacity-80" />
+                      <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#5A010E]" />
+                    </span>
+                    <span className="text-[11px] font-bold tracking-wider uppercase text-[#5A010E]">
+                      VizTags
+                    </span>
+                    <span className="flex items-center gap-0.5">
+                      <span className="h-1 w-1 rounded-full bg-[#5A010E]/60 animate-bounce" style={{ animationDelay: '0ms' }} />
+                      <span className="h-1 w-1 rounded-full bg-[#5A010E]/60 animate-bounce" style={{ animationDelay: '150ms' }} />
+                      <span className="h-1 w-1 rounded-full bg-[#5A010E]/60 animate-bounce" style={{ animationDelay: '300ms' }} />
+                    </span>
+                    <span className="text-[10px] font-semibold text-slate-400">
+                      Smart RFID Store
+                    </span>
+                  </div>
                 </div>
-              </div>
-            </div>
-          )}
+              </div>,
+              document.body
+            )}
         </div>
       ) : activeTab === 'cart' ? (
         /* Dedicated Full-Width Cart Page (Order Summary opens in modal on Place Order) */
@@ -1077,7 +1254,7 @@ export default function StorePage() {
                 </button>
               </div>
             ) : (
-              <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                 {/* Left Column: Payment, KYC & Delivery Location */}
                 <div className="lg:col-span-7 space-y-4">
                   {/* Payment Method (COD / UPI / Net Banking) */}
@@ -1085,24 +1262,32 @@ export default function StorePage() {
                     <span className="text-xs font-bold text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600" /> Payment Method
                     </span>
-                    <div className="grid grid-cols-3 gap-2">
-                      {['COD', 'UPI', 'Net Banking'].map((method) => (
-                        <button
-                          key={method}
-                          type="button"
-                          onClick={() => {
-                            setPaymentMethod(method);
-                            setKycFormMode(null);
-                          }}
-                          className={`rounded-xl border py-2.5 px-3 text-xs font-bold transition-colors ${
-                            paymentMethod === method
-                              ? 'bg-[#5A010E] border-[#5A010E] text-[#F2E6D4] shadow-2xs'
-                              : 'bg-white border-slate-200 text-slate-700 hover:bg-[#FAF6F0]'
-                          }`}
-                        >
-                          {method}
-                        </button>
-                      ))}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      {[
+                        { key: 'COD', label: 'COD', Icon: Banknote },
+                        { key: 'UPI', label: 'UPI', Icon: Smartphone },
+                        { key: 'Net Banking', label: 'Net Banking', Icon: Landmark },
+                      ].map(({ key, label, Icon }) => {
+                        const active = paymentMethod === key;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => {
+                              setPaymentMethod(key);
+                              setKycFormMode(null);
+                            }}
+                            className={`inline-flex items-center justify-center gap-2 rounded-xl border py-2.5 px-3.5 text-xs font-bold transition-all ${
+                              active
+                                ? 'bg-[#5A010E] border-[#5A010E] text-[#F2E6D4] shadow-sm'
+                                : 'bg-white border-slate-200 text-slate-700 hover:bg-[#FAF6F0] hover:border-[#5A010E]/30'
+                            }`}
+                          >
+                            <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-[#F5C542]' : 'text-[#5A010E]'}`} />
+                            <span>{label}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -1580,24 +1765,12 @@ export default function StorePage() {
                       </p>
                     )}
                   </div>
-
-                  <div className="card p-4 sm:p-5">
-                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wide block">
-                      Order Notes (Optional)
-                    </label>
-                    <input
-                      placeholder="Any special instruction..."
-                      className="input-field mt-2"
-                      value={deliveryForm.notes}
-                      onChange={(e) => setDeliveryForm({ ...deliveryForm, notes: e.target.value })}
-                    />
-                  </div>
                 </div>
 
-                {/* Right Column: Order Summary & Price Breakdown */}
-                <div className="lg:col-span-5 card p-5 space-y-4 border-[#5A010E]/20 shadow-sm lg:sticky lg:top-4">
+                {/* Right Column: Order Summary, Notes & Price Breakdown */}
+                <div className="lg:col-span-5 card p-4 sm:p-5 space-y-3.5 border-[#5A010E]/15 shadow-sm lg:sticky lg:top-4">
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                    <h3 className="text-sm font-bold text-slate-900">Price &amp; Order Summary</h3>
+                    <h3 className="text-sm font-bold text-slate-900">Price</h3>
                     <span className="rounded-full bg-[#F2E6D4] px-2.5 py-0.5 text-[11px] font-bold text-[#5A010E]">
                       {cart.length} {cart.length === 1 ? 'item' : 'items'}
                     </span>
@@ -1631,26 +1804,21 @@ export default function StorePage() {
                     ))}
                   </div>
 
-                  <div className="rounded-xl border border-slate-200 p-3 bg-slate-50/70 flex items-center justify-between gap-3">
-                    <label className="text-xs font-bold text-slate-700">GST (%)</label>
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wide flex items-center gap-1.5">
+                      <FileText className="h-3.5 w-3.5 text-[#5A010E]" /> Order Notes (Optional)
+                    </label>
                     <input
-                      type="number"
-                      min={0}
-                      max={28}
-                      step="0.5"
-                      value={gstPercent}
-                      onChange={(e) => setGstPercent(e.target.value)}
-                      className="input-field h-8 w-24 text-center bg-white text-xs font-bold text-[#5A010E]"
+                      placeholder="Any special delivery instruction..."
+                      className="input-field text-xs py-2"
+                      value={deliveryForm.notes}
+                      onChange={(e) => setDeliveryForm({ ...deliveryForm, notes: e.target.value })}
                     />
                   </div>
 
                   <div className="pt-3 border-t border-slate-100 space-y-1.5 text-xs">
                     <div className="flex items-center justify-between text-slate-600">
-                      <span>Subtotal</span>
-                      <span className="font-semibold">₹{cartTotal.toLocaleString('en-IN')}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-slate-600">
-                      <span>GST ({cleanGstPercent}%)</span>
+                      <span>GST (18%)</span>
                       <span className="font-semibold">₹{gstAmount.toLocaleString('en-IN')}</span>
                     </div>
                     <div className="flex items-center justify-between text-sm font-bold text-slate-900 pt-2 border-t border-slate-100">
@@ -2045,129 +2213,96 @@ export default function StorePage() {
                                     year: 'numeric',
                                   })}`}
                             </p>
-                            {(detailOrder.courierName || detailOrder.trackingNumber) && (
-                              <p className="text-[11px] text-emerald-800 mt-0.5">
-                                Courier: <strong>{detailOrder.courierName || 'VizTags Dispatch'}</strong>
-                                {detailOrder.trackingNumber
-                                  ? ` • Tracking ID: ${detailOrder.trackingNumber}`
-                                  : ''}
-                              </p>
-                            )}
+                            <p className="text-[11px] text-emerald-800 mt-0.5">
+                              Tracking ID:{' '}
+                              <strong className="font-mono">
+                                {detailOrder.trackingNumber ||
+                                  `TRK-${String(new Date(detailOrder.createdAt || Date.now()).getTime()).slice(-10)}`}
+                              </strong>
+                              {' • '}Courier: <strong>{detailOrder.courierName || 'VizTags Dispatch'}</strong>
+                            </p>
                           </div>
                         </div>
                       </div>
                     )}
 
-                    {/* Connected 4-Step Progress Stepper */}
+                    {/* Vertical Order Tracking Stepper */}
                     {!isRejected && (
-                      <div className="rounded-xl border border-slate-200 bg-white px-4 py-4">
-                        <div className="relative grid grid-cols-4 gap-2 text-center text-[11px]">
-                          {/* Connector Track */}
-                          <div className="absolute top-3.5 left-[12.5%] right-[12.5%] h-0.5 bg-slate-200 z-0">
-                            <div
-                              className="h-full bg-emerald-600 transition-all duration-300"
-                              style={{ width: `${(stepIndex / 3) * 100}%` }}
-                            />
-                          </div>
-                          {steps.map((step) => (
-                            <div key={step.key} className="relative z-10 flex flex-col items-center gap-1">
-                              <span
-                                className={`h-7 w-7 rounded-full flex items-center justify-center text-[11px] font-bold ring-4 ring-white ${
-                                  step.done
-                                    ? 'bg-emerald-600 text-white shadow-sm'
-                                    : 'bg-slate-100 text-slate-400 border border-slate-200'
-                                }`}
-                              >
-                                {step.done ? '✓' : '•'}
-                              </span>
-                              <span className={`font-bold mt-0.5 ${step.done ? 'text-slate-900' : 'text-slate-400'}`}>
-                                {step.label}
-                              </span>
-                              <span className="text-[10px] text-slate-500 leading-tight">
-                                {step.done && step.date
-                                  ? new Date(step.date).toLocaleDateString('en-IN', {
-                                      day: '2-digit',
-                                      month: 'short',
-                                    })
-                                  : step.done
-                                  ? 'Completed'
-                                  : 'Pending'}
-                              </span>
-                            </div>
-                          ))}
+                      <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            Order Tracking
+                          </h3>
+                          <span className="font-mono text-[11px] font-bold text-[#5A010E] bg-[#F2E6D4]/80 px-2 py-0.5 rounded-md">
+                            {detailOrder.trackingNumber ||
+                              `TRK-${String(new Date(detailOrder.createdAt || Date.now()).getTime()).slice(-10)}`}
+                          </span>
                         </div>
-                      </div>
-                    )}
-
-                    {/* Order Timeline */}
-                    <div className="rounded-xl border border-slate-200 bg-[#FAF6F0]/35 p-4 space-y-3">
-                      <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                        Order Timeline
-                      </h3>
-                      <div className="space-y-3 border-l-2 border-emerald-200 pl-4 ml-1.5 text-xs">
-                        {timelineEvents.map((ev, i) => (
-                          <div key={i} className="relative">
-                            <span
-                              className={`absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full ring-4 ring-white ${
-                                ev.status === 'rejected' ? 'bg-rose-600' : 'bg-emerald-600'
-                              }`}
-                            />
-                            <div className="flex flex-wrap items-center justify-between gap-1">
-                              <p className="font-bold text-slate-900">{ev.title}</p>
-                              <span className="text-[10px] text-slate-500">
-                                {new Date(ev.timestamp).toLocaleString('en-IN', {
-                                  day: '2-digit',
-                                  month: 'short',
-                                  year: 'numeric',
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
-                              </span>
-                            </div>
-                            {ev.note && <p className="text-[11px] text-slate-600 mt-0.5">{ev.note}</p>}
-                            {ev.updatedByName && (
-                              <p className="text-[10px] text-slate-400 mt-0.5">By {ev.updatedByName}</p>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Items */}
-                    <div className="space-y-2">
-                      <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                        Ordered Items ({detailOrder.items?.length || 0})
-                      </h3>
-                      <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 bg-white">
-                        {(detailOrder.items || []).map((it, i) => {
-                          const match =
-                            storeProducts.find((c) => c.id === it.itemId || c._id === it.itemId) ||
-                            STORE_CATALOG.find((c) => c.id === it.itemId || c.name === it.name);
-                          return (
-                            <div key={i} className="p-3 flex items-center justify-between gap-3 text-xs">
-                              <div className="flex items-center gap-3 min-w-0">
-                                {match?.image && (
-                                  <img
-                                    src={match.image}
-                                    alt={it.name}
-                                    className="h-11 w-11 rounded-lg object-cover border border-slate-200 shrink-0"
+                        <div className="space-y-0">
+                          {steps.map((step, idx) => {
+                            const isLast = idx === steps.length - 1;
+                            const matchingEvent = timelineEvents.find(
+                              (ev) =>
+                                ev.status === step.key ||
+                                (step.key === 'pending' && ev.status === 'placed')
+                            );
+                            const stepTime = matchingEvent?.timestamp || step.date;
+                            return (
+                              <div key={step.key} className="relative flex gap-3.5 pb-4 last:pb-0">
+                                {!isLast && (
+                                  <span
+                                    className={`absolute left-[11px] top-6 bottom-0 w-0.5 ${
+                                      idx < stepIndex ? 'bg-emerald-500' : 'bg-slate-200'
+                                    }`}
                                   />
                                 )}
-                                <div className="min-w-0">
-                                  <p className="font-bold text-slate-900 truncate">{it.name}</p>
-                                  <p className="text-[11px] text-slate-500">
-                                    {it.category} • ₹{Number(it.unitPrice || 0).toLocaleString('en-IN')} × {it.quantity}
-                                  </p>
+                                <span
+                                  className={`relative z-10 mt-0.5 h-6 w-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 ${
+                                    step.done
+                                      ? 'bg-emerald-600 text-white shadow-2xs'
+                                      : 'bg-slate-100 text-slate-400 border border-slate-200'
+                                  }`}
+                                >
+                                  {step.done ? '✓' : '•'}
+                                </span>
+                                <div className="flex-1 min-w-0 pt-0.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-1">
+                                    <p
+                                      className={`text-xs font-bold ${
+                                        step.done ? 'text-slate-900' : 'text-slate-400'
+                                      }`}
+                                    >
+                                      {step.label}
+                                    </p>
+                                    <span className="text-[10px] text-slate-500">
+                                      {step.done && stepTime
+                                        ? new Date(stepTime).toLocaleString('en-IN', {
+                                            day: '2-digit',
+                                            month: 'short',
+                                            year: 'numeric',
+                                            hour: '2-digit',
+                                            minute: '2-digit',
+                                          })
+                                        : step.done
+                                        ? 'Completed'
+                                        : 'Pending'}
+                                    </span>
+                                  </div>
+                                  {matchingEvent?.note && (
+                                    <p className="text-[11px] text-slate-600 mt-0.5">{matchingEvent.note}</p>
+                                  )}
+                                  {matchingEvent?.updatedByName && (
+                                    <p className="text-[10px] text-slate-400 mt-0.5">
+                                      By {matchingEvent.updatedByName}
+                                    </p>
+                                  )}
                                 </div>
                               </div>
-                              <span className="font-bold text-[#5A010E] shrink-0">
-                                ₹{Number(it.subtotal || 0).toLocaleString('en-IN')}
-                              </span>
-                            </div>
-                          );
-                        })}
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     {/* Delivery, Payment & Total Breakdown */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">

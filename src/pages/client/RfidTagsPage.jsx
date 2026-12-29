@@ -160,7 +160,7 @@ export default function RfidTagsPage() {
           <option value="all">All Statuses ({tags.length})</option>
           <option value="available">Available</option>
           <option value="active">Active</option>
-          <option value="retired">Sold / Retired</option>
+          <option value="retired">Sold</option>
           <option value="damaged">Damaged</option>
           <option value="missing">Missing</option>
           <option value="replaced">Replaced</option>
@@ -291,9 +291,9 @@ export default function RfidTagsPage() {
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
             <tr>
+              <th className="px-4 py-3">Assigned Product</th>
               <th className="px-4 py-3">EPC Identifier</th>
               <th className="px-4 py-3">Type</th>
-              <th className="px-4 py-3">Assigned Product</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3">Assigned At</th>
               <th className="px-4 py-3 text-right">Actions</th>
@@ -306,6 +306,16 @@ export default function RfidTagsPage() {
                 onClick={() => setDetailTag(t)}
                 className="hover:bg-slate-50 cursor-pointer"
               >
+                <td className="px-4 py-3">
+                  {t.productId ? (
+                    <div>
+                      <p className="font-medium text-slate-900">{t.productId.productName}</p>
+                      <p className="text-xs text-slate-500">{t.productId.SKU}</p>
+                    </div>
+                  ) : (
+                    <span className="text-slate-400">Unassigned</span>
+                  )}
+                </td>
                 <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900">
                   <div className="inline-flex items-center gap-2">
                     <span>{t.EPC}</span>
@@ -327,16 +337,6 @@ export default function RfidTagsPage() {
                   </div>
                 </td>
                 <td className="px-4 py-3 text-slate-600">{t.tagType}</td>
-                <td className="px-4 py-3">
-                  {t.productId ? (
-                    <div>
-                      <p className="font-medium text-slate-900">{t.productId.productName}</p>
-                      <p className="text-xs text-slate-500">{t.productId.SKU}</p>
-                    </div>
-                  ) : (
-                    <span className="text-slate-400">Unassigned</span>
-                  )}
-                </td>
                 <td className="px-4 py-3">
                   <StatusBadge status={t.status} />
                 </td>

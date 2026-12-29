@@ -40,6 +40,13 @@ export default function Layout({ children }) {
   const [adminClients, setAdminClients] = useState(() => user?.assignedClients || []);
   const [unreadCount, setUnreadCount] = useState(0);
   const [storeOrdersCount, setStoreOrdersCount] = useState(0);
+  const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    const handler = (e) => setCartDrawerOpen(Boolean(e?.detail?.open));
+    window.addEventListener('viztags-cart-drawer', handler);
+    return () => window.removeEventListener('viztags-cart-drawer', handler);
+  }, []);
 
   const notifRoute =
     user?.role === 'superadmin'
@@ -200,15 +207,16 @@ export default function Layout({ children }) {
         />
       )}
 
-      {/* Fixed-height Sidebar (never scrolls away on mobile or desktop) */}
+      {/* Fixed-height Sidebar (slides 80% left when right-side cart popup is open) */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 h-[100dvh] w-64 bg-[#5A010E] text-[#F2E6D4] flex flex-col overflow-hidden transition-transform duration-200 lg:static lg:translate-x-0 ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-          }`}
+        className={`fixed inset-y-0 left-0 z-50 h-[100dvh] w-64 bg-[#5A010E] text-[#F2E6D4] flex flex-col overflow-hidden transition-all duration-300 lg:static lg:translate-x-0 shrink-0 ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        } ${cartDrawerOpen ? 'lg:-ml-[12.8rem]' : 'lg:ml-0'}`}
       >
         <div className="flex items-center justify-between h-16 px-5 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl overflow-hidden bg-[#FDF6E9] p-0.5 shadow-sm shrink-0">
-              <img src="/viztags-logo.jpg" alt="VizTags" className="h-full w-full object-contain rounded-lg" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl overflow-hidden bg-[#06112B] shadow-sm shrink-0">
+              <img src="/viztags-logo.jpg" alt="VizTags" className="h-full w-full object-cover" />
             </div>
             <div className="min-w-0">
               <span className="block text-xl font-bold tracking-tight text-white leading-tight">VizTags</span>
@@ -382,8 +390,8 @@ export default function Layout({ children }) {
         </div>
       </aside>
 
-      {/* Main Content: Header stays locked at top, ONLY <main> scrolls */}
-      <div className="flex-1 flex flex-col min-w-0 h-[100dvh] overflow-hidden bg-[#FAFAF9] text-slate-900">
+      {/* Main Content: Header stays locked at top full-width, ONLY <main> shifts for right drawer */}
+      <div className="flex-1 flex flex-col min-w-0 h-[100dvh] overflow-hidden bg-[#FAFAF9] text-slate-900 transition-all duration-300">
         <header className="h-16 bg-[#F2E6D4] border-b border-[#5A010E]/15 px-3 sm:px-6 flex items-center justify-between gap-2 shrink-0 z-20">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
@@ -393,6 +401,19 @@ export default function Layout({ children }) {
             >
               <Menu className="h-5 w-5" />
             </button>
+            {cartDrawerOpen && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCartDrawerOpen(false);
+                  window.dispatchEvent(new CustomEvent('viztags-cart-drawer-close'));
+                }}
+                className="hidden lg:inline-flex items-center justify-center h-8 w-8 rounded-xl bg-white/90 hover:bg-white border border-[#5A010E]/20 text-[#5A010E] shadow-2xs transition-colors shrink-0"
+                title="Show Menu & Close Cart"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
             <div className="flex items-center gap-2 min-w-0">
               {user?.role === 'client' && user?.clientId?.logo && (
                 <img
@@ -433,7 +454,9 @@ export default function Layout({ children }) {
 
         <main
           key={activeClientId || 'default'}
-          className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto"
+          className={`flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 w-full mx-auto transition-all duration-300 ${
+            cartDrawerOpen ? 'lg:pr-[21.5rem] max-w-none' : 'max-w-7xl'
+          }`}
         >
           {user?.role === 'admin' && (!activeClientId || adminClients.length === 0) && location.pathname.startsWith('/client/') ? (
             <div className="card p-10 text-center space-y-2 max-w-lg mx-auto mt-10">
