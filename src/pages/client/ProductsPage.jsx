@@ -922,8 +922,8 @@ export default function ProductsPage() {
                         <th className="px-4 py-3">EPC Identifier</th>
                         <th className="px-4 py-3">Tag Type</th>
                         <th className="px-4 py-3">Assigned At</th>
-                        <th className="px-4 py-3">Status</th>
-                        <th className="px-4 py-3 text-right">Print Preview</th>
+                        <th className="px-3 py-3 w-28 text-center">Status</th>
+                        <th className="px-3 py-3 w-28 text-center">Print Preview</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -970,10 +970,10 @@ export default function ProductsPage() {
                                   })
                                 : '—'}
                             </td>
-                            <td className="px-4 py-2.5">
+                            <td className="px-3 py-2.5 text-center">
                               <StatusBadge status={tag.status || 'active'} />
                             </td>
-                            <td className="px-4 py-2.5 text-right">
+                            <td className="px-3 py-2.5 text-center">
                               <button
                                 type="button"
                                 onClick={() =>
