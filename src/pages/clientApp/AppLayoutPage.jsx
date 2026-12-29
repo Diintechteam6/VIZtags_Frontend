@@ -26,7 +26,7 @@ export default function AppLayoutPage() {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [selectedFloor, setSelectedFloor] = useState('Floor 1');
+  const [selectedFloor, setSelectedFloor] = useState('Ground Floor');
   const [selectedAlmera, setSelectedAlmera] = useState('');
 
   const [customRacks, setCustomRacks] = useState(() => {
@@ -91,7 +91,7 @@ export default function AppLayoutPage() {
   const rackGroups = useMemo(() => {
     const map = new Map();
     const ensure = (floorRaw, rackRaw, meta = {}) => {
-      const floor = floorRaw?.trim() || 'Floor 1';
+      const floor = floorRaw?.trim() || 'Ground Floor';
       const rack = rackRaw?.trim() || 'Unassigned Rack';
       const key = `${floor.toLowerCase()}__${rack.toLowerCase()}`;
       if (!map.has(key)) {
@@ -113,12 +113,26 @@ export default function AppLayoutPage() {
   }, [products, customRacks]);
 
   const floorList = useMemo(() => {
-    const base = ['Floor 1', 'Floor 2'];
+    const base = ['Ground Floor', '1st Floor'];
     const extra = new Set();
     rackGroups.forEach((g) => {
       if (g.floor && !base.includes(g.floor)) extra.add(g.floor);
     });
     return [...base, ...Array.from(extra).sort()];
+  }, [rackGroups]);
+
+  // Next global Almera number across all floors (e.g. Ground Floor 1..20 -> 1st Floor starts at Almera 21)
+  const nextAlmeraName = useMemo(() => {
+    const nums = [];
+    const seen = new Set();
+    rackGroups.forEach((g) => {
+      if (seen.has(g.almera)) return;
+      seen.add(g.almera);
+      const m = g.almera.match(/(\d+)/);
+      if (m) nums.push(Number(m[1]));
+    });
+    const maxNum = nums.length > 0 ? Math.max(...nums) : seen.size;
+    return `Almera ${maxNum + 1}`;
   }, [rackGroups]);
 
   const almerasOnFloor = useMemo(() => {
@@ -133,7 +147,11 @@ export default function AppLayoutPage() {
         entry.racks.push(g);
         entry.totalItems += g.products.reduce((s, p) => s + Number(p.totalQuantity || 0), 0);
       });
-    return Array.from(map.values());
+    return Array.from(map.values()).sort((a, b) => {
+      const na = Number((a.almera.match(/(\d+)/) || [])[1] || 0);
+      const nb = Number((b.almera.match(/(\d+)/) || [])[1] || 0);
+      return na !== nb ? na - nb : a.almera.localeCompare(b.almera);
+    });
   }, [rackGroups, selectedFloor]);
 
   useEffect(() => {
@@ -153,7 +171,7 @@ export default function AppLayoutPage() {
     setEditingGroup(null);
     setForm({
       floor: typeof presetFloor === 'string' ? presetFloor : selectedFloor,
-      almera: '',
+      almera: nextAlmeraName,
       rackCount: 5,
       rackLocation: '',
       categoryId: '',
@@ -322,94 +340,103 @@ export default function AppLayoutPage() {
         </div>
       </div>
 
-      {/* Unified Floor & Almera Selector Card */}
-      <div className="card p-3.5 sm:p-4 space-y-3.5">
-        <div className="space-y-2">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-            Select Floor
+      {/* Floor Selector Card */}
+      <div className="card p-3.5 sm:p-4 space-y-2">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+          Select Floor
+        </span>
+        <div className="grid grid-cols-2 gap-3">
+          {floorList.map((f, idx) => {
+            const isSelected = selectedFloor === f;
+            const floorRackCount = rackGroups.filter((g) => g.floor === f).length;
+            const floorAlmeraCount = new Set(
+              rackGroups.filter((g) => g.floor === f).map((g) => g.almera)
+            ).size;
+            return (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setSelectedFloor(f)}
+                className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between gap-2 ${
+                  isSelected
+                    ? 'bg-[#5A010E] text-white border-[#5A010E] shadow-md'
+                    : 'bg-[#FAF6F0]/70 text-slate-800 border-[#E6DCD0] hover:border-[#5A010E]/40'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md ${
+                      isSelected ? 'bg-[#F5C542] text-[#5A010E]' : 'bg-white text-[#5A010E] border border-[#E6DCD0]'
+                    }`}
+                  >
+                    F{idx + 1}
+                  </span>
+                  <Building2 className={`h-4 w-4 ${isSelected ? 'text-[#F5C542]' : 'text-[#5A010E]/60'}`} />
+                </div>
+                <div>
+                  <p className="text-xs sm:text-sm font-extrabold truncate">{f}</p>
+                  <p className={`text-[10px] mt-0.5 ${isSelected ? 'text-[#F2E6D4]/80' : 'text-slate-500'}`}>
+                    {floorAlmeraCount} Almera • {floorRackCount} Racks
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Separate Almera Selector Card */}
+      <div className="card p-3.5 sm:p-4 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            Almeras on {selectedFloor}
           </span>
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
-            {floorList.map((f) => {
-              const isSelected = selectedFloor === f;
-              const floorRackCount = rackGroups.filter((g) => g.floor === f).length;
+          <span className="text-[10px] font-semibold text-slate-400">
+            {almerasOnFloor.length} total
+          </span>
+        </div>
+        {almerasOnFloor.length > 0 ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+            {almerasOnFloor.map((alm) => {
+              const isSelected = selectedAlmera === alm.almera;
               return (
                 <button
-                  key={f}
+                  key={alm.almera}
                   type="button"
-                  onClick={() => setSelectedFloor(f)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center justify-between gap-2 ${
+                  onClick={() => setSelectedAlmera(alm.almera)}
+                  className={`px-3 py-2.5 rounded-xl text-xs font-bold border transition-all flex items-center justify-between gap-2 ${
                     isSelected
-                      ? 'bg-[#5A010E] text-white border-[#5A010E] shadow-sm'
-                      : 'bg-[#FAF6F0]/70 text-slate-700 border-[#E6DCD0] hover:border-[#5A010E]/35'
+                      ? 'bg-[#F2E6D4] text-[#5A010E] border-[#5A010E]/45 ring-2 ring-[#5A010E]/15 shadow-xs'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-[#FAF6F0]'
                   }`}
                 >
-                  <span className="inline-flex items-center gap-1.5 truncate">
-                    <Building2 className={`h-3.5 w-3.5 shrink-0 ${isSelected ? 'text-[#F5C542]' : 'text-[#5A010E]'}`} />
-                    <span className="truncate">{f}</span>
+                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                    <Archive className="h-3.5 w-3.5 shrink-0 text-[#5A010E]" />
+                    <span className="truncate">{alm.almera}</span>
                   </span>
                   <span
                     className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold shrink-0 ${
-                      isSelected ? 'bg-white/15 text-[#F5C542]' : 'bg-white text-slate-500 border border-slate-200'
+                      isSelected ? 'bg-[#5A010E] text-[#F2E6D4]' : 'bg-slate-100 text-slate-500'
                     }`}
                   >
-                    {floorRackCount}
+                    {alm.racks.length}
                   </span>
                 </button>
               );
             })}
           </div>
-        </div>
-
-        <div className="pt-3 border-t border-slate-100 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Almeras on {selectedFloor}
-            </span>
-            <span className="text-[10px] font-semibold text-slate-400">
-              {almerasOnFloor.length} total
-            </span>
+        ) : (
+          <div className="rounded-xl border border-dashed border-slate-200 bg-[#FAF6F0]/40 p-4 text-center text-xs text-slate-500 space-y-2">
+            <p>No almeras assigned on {selectedFloor} yet.</p>
+            <button
+              type="button"
+              onClick={() => openCreateModal(selectedFloor)}
+              className="btn-primary py-1.5 px-3.5 text-xs mx-auto"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add Almera on {selectedFloor}
+            </button>
           </div>
-          {almerasOnFloor.length > 0 ? (
-            <div className="flex items-center gap-2 flex-wrap">
-              {almerasOnFloor.map((alm) => {
-                const isSelected = selectedAlmera === alm.almera;
-                return (
-                  <button
-                    key={alm.almera}
-                    type="button"
-                    onClick={() => setSelectedAlmera(alm.almera)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all inline-flex items-center gap-2 ${
-                      isSelected
-                        ? 'bg-[#F2E6D4] text-[#5A010E] border-[#5A010E]/40 ring-2 ring-[#5A010E]/10'
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-[#FAF6F0]'
-                    }`}
-                  >
-                    <Archive className="h-3.5 w-3.5 shrink-0 text-[#5A010E]" />
-                    <span>{alm.almera}</span>
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                        isSelected ? 'bg-[#5A010E] text-[#F2E6D4]' : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {alm.racks.length}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="rounded-xl border border-dashed border-slate-200 bg-[#FAF6F0]/40 p-4 text-center text-xs text-slate-500 space-y-2">
-              <p>No almeras assigned on {selectedFloor} yet.</p>
-              <button
-                type="button"
-                onClick={() => openCreateModal(selectedFloor)}
-                className="btn-primary py-1.5 px-3.5 text-xs mx-auto"
-              >
-                <Plus className="h-3.5 w-3.5" /> Add Almera on {selectedFloor}
-              </button>
-            </div>
-          )}
-        </div>
+        )}
       </div>
 
       {/* Step 3: Racks & Products inside Selected Almera */}
