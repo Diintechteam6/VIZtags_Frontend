@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
+import Swal from 'sweetalert2';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, StatusBadge, DetailModal, Pagination } from '../../components/Common';
 import { confirmAction } from '../../utils/confirmDialog';
-import { Plus, Search, FolderPlus, Edit2, QrCode, Printer, SlidersHorizontal, Trash2, ImagePlus, X, Package, Eye, ArrowLeft } from 'lucide-react';
+import { Plus, Search, FolderPlus, Edit2, QrCode, Printer, SlidersHorizontal, Trash2, ImagePlus, X, Package, Eye, ArrowLeft, ArrowDownLeft, ArrowUpRight, Loader2, Radio } from 'lucide-react';
 
 const DEFAULT_STORE_TAG_TYPES = [
   {
@@ -175,6 +176,142 @@ export default function ProductsPage() {
   const isPrintView = location.pathname.endsWith('/print');
   const [labelSize, setLabelSize] = useState(DEFAULT_STORE_TAG_TYPES[0].name);
   const [selectedDetailEpcs, setSelectedDetailEpcs] = useState([]);
+  const [stockOp, setStockOp] = useState(null); // { mode: 'in' | 'out', product }
+  const [stockInQty, setStockInQty] = useState(1);
+  const [stockOutEpcs, setStockOutEpcs] = useState('');
+  const [stockInRemarks, setStockInRemarks] = useState('');
+  const [stockInSubmitting, setStockInSubmitting] = useState(false);
+  const [stockInSuccess, setStockInSuccess] = useState('');
+  const [stockOutScanning, setStockOutScanning] = useState(false);
+  const [stockOutScanMsg, setStockOutScanMsg] = useState('');
+  const [stockOutScanError, setStockOutScanError] = useState('');
+  const stockOutEpcRef = useRef(null);
+
+  const openStockInModal = (prod) => {
+    setError('');
+    setStockInSuccess('');
+    setStockOp({ mode: 'in', product: prod });
+    setStockInQty(1);
+    setStockOutEpcs('');
+    setStockInRemarks('');
+    setStockOutScanMsg('');
+    setStockOutScanError('');
+  };
+
+  const openStockOutModal = (prod, preselectedEpcs = []) => {
+    setError('');
+    setStockInSuccess('');
+    const epcArr = Array.isArray(preselectedEpcs) ? preselectedEpcs.filter(Boolean) : [];
+    setStockOp({ mode: 'out', product: prod });
+    setStockInQty(epcArr.length > 0 ? epcArr.length : 1);
+    setStockOutEpcs(epcArr.join(', '));
+    setStockInRemarks('');
+    setStockOutScanMsg('');
+    setStockOutScanError('');
+  };
+
+  const handleStockOutScan = async () => {
+    if (!stockOp?.product) return;
+    const epcList = [
+      ...new Set(
+        stockOutEpcs
+          .split(/[\s,]+/)
+          .map((s) => s.trim().toUpperCase())
+          .filter(Boolean)
+      ),
+    ];
+    if (epcList.length === 0) {
+      setStockOutScanError('');
+      setStockOutScanMsg('Scanner ready — point your RFID reader at the tag(s) to fill EPC(s).');
+      stockOutEpcRef.current?.focus();
+      return;
+    }
+    setStockOutScanning(true);
+    setStockOutScanError('');
+    setStockOutScanMsg('');
+    try {
+      const { data } = await api.post('/inventory/stock-out/scan', {
+        productId: stockOp.product._id,
+        epcs: epcList,
+      });
+      setStockInQty(data.count);
+      setStockOutScanMsg(`Verified ${data.count} active tag(s) ready for Stock Out.`);
+    } catch (err) {
+      setStockOutScanError(err.response?.data?.message || 'RFID scan verification failed');
+    } finally {
+      setStockOutScanning(false);
+    }
+  };
+
+  const handleStockInSubmit = async (e) => {
+    e.preventDefault();
+    if (!stockOp?.product) return;
+    const { mode, product } = stockOp;
+    setStockOutScanError('');
+    setStockInSubmitting(true);
+    setError('');
+    try {
+      const qty = Math.max(1, Number(stockInQty) || 1);
+      if (mode === 'in') {
+        await api.post('/inventory/stock-in', {
+          productId: product._id,
+          quantity: qty,
+          remarks: stockInRemarks.trim(),
+        });
+        setStockOp(null);
+        await loadData();
+        await Swal.fire({
+          icon: 'success',
+          title: 'Stock In Successful!',
+          text: `+${qty} unit(s) added to ${product.productName}.`,
+          confirmButtonColor: '#5A010E',
+          confirmButtonText: 'OK',
+          timer: 2600,
+        });
+      } else {
+        const epcList = [
+          ...new Set(
+            stockOutEpcs
+              .split(/[\s,]+/)
+              .map((s) => s.trim().toUpperCase())
+              .filter(Boolean)
+          ),
+        ];
+        if (epcList.length === 0) {
+          setStockOutScanError('Please scan or enter RFID EPC(s) to Stock Out.');
+          setStockInSubmitting(false);
+          stockOutEpcRef.current?.focus();
+          return;
+        }
+        if (epcList.length !== qty) {
+          setStockOutScanError(`Scanned EPC count (${epcList.length}) must match Quantity (${qty}).`);
+          setStockInSubmitting(false);
+          return;
+        }
+        await api.post('/inventory/stock-out', {
+          productId: product._id,
+          quantity: qty,
+          remarks: stockInRemarks.trim(),
+          epcs: epcList,
+        });
+        setStockOp(null);
+        setSelectedDetailEpcs([]);
+        await loadData();
+        await Swal.fire({
+          icon: 'success',
+          title: 'Stock Out Successful!',
+          text: `-${epcList.length > 0 ? epcList.length : qty} unit(s) removed from ${product.productName}.`,
+          confirmButtonColor: '#5A010E',
+          confirmButtonText: 'OK',
+          timer: 2600,
+        });
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || `Stock ${mode === 'in' ? 'In' : 'Out'} failed`);
+    } finally {
+      setStockInSubmitting(false);
+    }
+  };
 
   const [prodForm, setProdForm] = useState({
     productName: '',
@@ -801,6 +938,14 @@ export default function ProductsPage() {
         );
       })() : productId ? (() => {
         const detailProduct = products.find((p) => p._id === productId);
+        const sortedDetailTags = [...(detailProduct?.activeTags || [])]
+          .map((tag, origIdx) => ({ tag, pieceNum: origIdx + 1 }))
+          .sort((a, b) => {
+            const timeDiff =
+              new Date(b.tag.assignedAt || b.tag.createdAt || 0).getTime() -
+              new Date(a.tag.assignedAt || a.tag.createdAt || 0).getTime();
+            return timeDiff !== 0 ? timeDiff : b.pieceNum - a.pieceNum;
+          });
         if (!detailProduct) {
           return (
             <div className="card p-8 text-center space-y-3">
@@ -841,27 +986,53 @@ export default function ProductsPage() {
                   </p>
                 </div>
               </div>
-              {(detailProduct.activeTags?.length || 0) > 0 && (
+              <div className="flex items-center gap-2 shrink-0 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => {
-                    const tagsToPrint =
-                      selectedDetailEpcs.length > 0
-                        ? detailProduct.activeTags.filter((t) => selectedDetailEpcs.includes(t.EPC))
-                        : detailProduct.activeTags;
-                    navigate(`/client/products/${detailProduct._id}/print`, {
-                      state: { epcs: tagsToPrint.map((t) => t.EPC) },
-                    });
-                  }}
-                  className="btn-primary py-2 px-4 text-xs"
+                  onClick={() => openStockInModal(detailProduct)}
+                  className="btn-secondary py-2 px-3.5 text-xs inline-flex items-center gap-1.5"
                 >
-                  <Printer className="h-3.5 w-3.5" />{' '}
-                  {selectedDetailEpcs.length > 0
-                    ? `Print (${selectedDetailEpcs.length})`
-                    : `Print (${detailProduct.activeTags.length})`}
+                  <ArrowDownLeft className="h-3.5 w-3.5" /> Stock In
                 </button>
-              )}
+                <button
+                  type="button"
+                  disabled={(detailProduct.totalQuantity || 0) <= 0}
+                  onClick={() => openStockOutModal(detailProduct, selectedDetailEpcs)}
+                  className="btn-secondary py-2 px-3.5 text-xs inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <ArrowUpRight className="h-3.5 w-3.5" /> Stock Out
+                </button>
+                {(detailProduct.activeTags?.length || 0) > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const tagsToPrint =
+                        selectedDetailEpcs.length > 0
+                          ? detailProduct.activeTags.filter((t) => selectedDetailEpcs.includes(t.EPC))
+                          : detailProduct.activeTags;
+                      navigate(`/client/products/${detailProduct._id}/print`, {
+                        state: { epcs: tagsToPrint.map((t) => t.EPC) },
+                      });
+                    }}
+                    className="btn-primary py-2 px-4 text-xs"
+                  >
+                    <Printer className="h-3.5 w-3.5" />{' '}
+                    {selectedDetailEpcs.length > 0
+                      ? `Print (${selectedDetailEpcs.length})`
+                      : `Print (${detailProduct.activeTags.length})`}
+                  </button>
+                )}
+              </div>
             </div>
+
+            {stockInSuccess && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800 flex items-center justify-between gap-2">
+                <span>{stockInSuccess}</span>
+                <button type="button" onClick={() => setStockInSuccess('')} className="text-emerald-700 hover:text-emerald-900">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div className="card p-3.5">
@@ -927,7 +1098,7 @@ export default function ProductsPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {detailProduct.activeTags.map((tag, idx) => {
+                      {sortedDetailTags.map(({ tag, pieceNum }) => {
                         const isChecked = selectedDetailEpcs.includes(tag.EPC);
                         return (
                           <tr
@@ -950,7 +1121,7 @@ export default function ProductsPage() {
                             </td>
                             <td className="px-3 py-2.5">
                               <span className="inline-flex h-6 px-2 items-center justify-center rounded-md bg-[#F2E6D4] text-[11px] font-bold text-[#5A010E]">
-                                #{idx + 1}
+                                #{pieceNum}
                               </span>
                             </td>
                             <td className="px-4 py-2.5 font-mono text-xs font-semibold text-slate-800 whitespace-nowrap">
@@ -1107,6 +1278,27 @@ export default function ProductsPage() {
                   <>
                     <div className="fixed inset-0 z-10" onClick={() => setOpenActionId(null)} />
                     <div className="absolute right-0 top-9 z-20 w-36 rounded-xl border border-slate-200 bg-white py-1.5 shadow-lg text-left">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenActionId(null);
+                          openStockInModal(p);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#5A010E] hover:bg-[#FAF6F0]"
+                      >
+                        <ArrowDownLeft className="h-3.5 w-3.5" /> Stock In
+                      </button>
+                      <button
+                        type="button"
+                        disabled={(p.totalQuantity || 0) <= 0}
+                        onClick={() => {
+                          setOpenActionId(null);
+                          openStockOutModal(p);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-amber-700 hover:bg-amber-50 disabled:opacity-40"
+                      >
+                        <ArrowUpRight className="h-3.5 w-3.5" /> Stock Out
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
@@ -1307,6 +1499,27 @@ export default function ProductsPage() {
                           idx >= paginatedProducts.length - 2 && paginatedProducts.length > 2 ? 'bottom-11' : 'top-11'
                         }`}
                       >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenActionId(null);
+                            openStockInModal(p);
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-[#5A010E] hover:bg-[#FAF6F0]"
+                        >
+                          <ArrowDownLeft className="h-3.5 w-3.5" /> Stock In
+                        </button>
+                        <button
+                          type="button"
+                          disabled={(p.totalQuantity || 0) <= 0}
+                          onClick={() => {
+                            setOpenActionId(null);
+                            openStockOutModal(p);
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-amber-700 hover:bg-amber-50 disabled:opacity-40"
+                        >
+                          <ArrowUpRight className="h-3.5 w-3.5" /> Stock Out
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
@@ -1877,6 +2090,178 @@ export default function ProductsPage() {
       )}
         </>
       )}
+
+      {/* Stock In / Stock Out Modal */}
+      {stockOp &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6"
+            onClick={() => setStockOp(null)}
+          >
+            <div
+              className="bg-white rounded-2xl border border-[#5A010E]/15 shadow-2xl w-full max-w-md overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 border-b border-[#E6DCD0]/80 bg-[#FAF6F0] flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${
+                    stockOp.mode === 'in' ? 'bg-[#5A010E] text-[#F2E6D4]' : 'bg-amber-600 text-white'
+                  }`}>
+                    {stockOp.mode === 'in' ? <ArrowDownLeft className="h-4 w-4" /> : <ArrowUpRight className="h-4 w-4" />}
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      {stockOp.mode === 'in' ? 'Stock In' : 'Stock Out'}
+                    </h2>
+                    <p className="text-[11px] text-slate-500 truncate max-w-[240px]">
+                      {stockOp.product.productName} ({stockOp.product.SKU})
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setStockOp(null)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-white hover:text-slate-700"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleStockInSubmit} className="p-5 space-y-4">
+                <div className="rounded-xl bg-[#FAF6F0]/70 border border-[#E6DCD0] px-3.5 py-2.5 flex items-center justify-between text-xs">
+                  <span className="text-slate-600">Current Available Stock</span>
+                  <strong className="text-[#5A010E] font-bold">{stockOp.product.totalQuantity} units</strong>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-700">
+                    {stockOp.mode === 'in' ? 'Quantity to Add *' : 'Quantity to Remove *'}
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max={stockOp.mode === 'out' ? Math.max(1, stockOp.product.totalQuantity || 1) : undefined}
+                    required
+                    autoFocus
+                    className="input-field mt-1.5"
+                    value={stockInQty}
+                    onChange={(e) => setStockInQty(e.target.value)}
+                  />
+                  {stockOp.mode === 'in' && (
+                    <p className="text-[11px] text-slate-400 mt-1">
+                      New unique RFID EPC tags will be automatically generated and assigned.
+                    </p>
+                  )}
+                </div>
+
+                {stockOp.mode === 'out' && (
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-slate-700">
+                        RFID EPC(s) *
+                      </label>
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        Scanned:{' '}
+                        <span className="text-[#5A010E]">
+                          {
+                            new Set(
+                              stockOutEpcs
+                                .split(/[\s,]+/)
+                                .map((s) => s.trim().toUpperCase())
+                                .filter(Boolean)
+                            ).size
+                          }{' '}
+                          / {Number(stockInQty) || 0}
+                        </span>
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 mt-1.5">
+                      <input
+                        ref={stockOutEpcRef}
+                        type="text"
+                        required
+                        placeholder="Scan or paste EPC(s) separated by comma..."
+                        className="input-field font-mono uppercase text-xs flex-1"
+                        value={stockOutEpcs}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setStockOutEpcs(val);
+                          setStockOutScanMsg('');
+                          setStockOutScanError('');
+                          const cnt = new Set(
+                            val.split(/[\s,]+/).map((s) => s.trim().toUpperCase()).filter(Boolean)
+                          ).size;
+                          if (cnt > 0) setStockInQty(cnt);
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={stockOutScanning}
+                        onClick={handleStockOutScan}
+                        className="btn-primary px-3 py-2.5 text-xs inline-flex items-center gap-1.5 shrink-0"
+                      >
+                        {stockOutScanning ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Radio className="h-3.5 w-3.5" />
+                        )}
+                        {stockOutScanning ? 'Scanning...' : 'Scan'}
+                      </button>
+                    </div>
+                    {stockOutScanMsg && (
+                      <p className="text-[11px] font-medium text-emerald-700 mt-1.5">{stockOutScanMsg}</p>
+                    )}
+                    {stockOutScanError && (
+                      <p className="text-[11px] font-medium text-rose-600 mt-1.5">{stockOutScanError}</p>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-700">Remarks (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder={stockOp.mode === 'in' ? 'e.g., New vendor batch, restock...' : 'e.g., Damaged, transfer, sample...'}
+                    className="input-field mt-1.5"
+                    value={stockInRemarks}
+                    onChange={(e) => setStockInRemarks(e.target.value)}
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setStockOp(null)}
+                    className="btn-secondary py-2 px-4 text-xs"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={stockInSubmitting}
+                    className="btn-primary py-2 px-4 text-xs inline-flex items-center gap-1.5"
+                  >
+                    {stockInSubmitting ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : stockOp.mode === 'in' ? (
+                      <ArrowDownLeft className="h-3.5 w-3.5" />
+                    ) : (
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    )}
+                    {stockInSubmitting
+                      ? stockOp.mode === 'in'
+                        ? 'Adding Stock...'
+                        : 'Removing Stock...'
+                      : stockOp.mode === 'in'
+                      ? 'Add Stock'
+                      : 'Confirm Stock Out'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
 
     </div>
   );

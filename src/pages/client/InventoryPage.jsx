@@ -1,11 +1,34 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { QRCodeSVG } from 'qrcode.react';
+import { useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, StatusBadge, StatCard, DetailModal, Pagination } from '../../components/Common';
-import { ArrowDownLeft, ArrowUpRight, Sliders, ClipboardCheck, Boxes, RotateCcw, AlertTriangle, Search, Radio, Printer } from 'lucide-react';
+import { Sliders, ClipboardCheck, Boxes, RotateCcw, AlertTriangle, Search, Radio, ShieldCheck, ArrowRight, ArrowLeft, X } from 'lucide-react';
+import AuditPage from './AuditPage';
 
-export default function InventoryPage() {
+export default function InventoryPage({ defaultTab = 'home' }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const paramTab = searchParams.get('tab');
+  const initialTab = paramTab === 'audit' || paramTab === 'inventory' ? paramTab : defaultTab;
+  const [activeTab, setActiveTab] = useState(initialTab);
+
+  useEffect(() => {
+    const nextParam = searchParams.get('tab');
+    if (nextParam === 'audit' || nextParam === 'inventory') {
+      setActiveTab(nextParam);
+    } else {
+      setActiveTab(defaultTab);
+    }
+  }, [defaultTab, searchParams]);
+
+  const switchTab = (tab) => {
+    setActiveTab(tab);
+    if (tab === 'audit' || tab === 'inventory') {
+      setSearchParams({ tab }, { replace: true });
+    } else {
+      setSearchParams({}, { replace: true });
+    }
+  };
   const [summary, setSummary] = useState(null);
   const [products, setProducts] = useState([]);
   const [history, setHistory] = useState([]);
@@ -16,12 +39,11 @@ export default function InventoryPage() {
   const [scannedTagInfo, setScannedTagInfo] = useState(null);
   const [scanningEpc, setScanningEpc] = useState(false);
   const [scannerReadyMsg, setScannerReadyMsg] = useState('');
-  const [stockInPrintModal, setStockInPrintModal] = useState(null);
-  const [verifyScope, setVerifyScope] = useState('scanned'); // 'scanned' | 'all'
+  const [showReturnModal, setShowReturnModal] = useState(false);
   const epcInputRef = useRef(null);
 
   const [opForm, setOpForm] = useState({
-    type: 'stock-in',
+    type: 'return',
     productId: '',
     quantity: 1,
     newQuantity: 0,
@@ -32,8 +54,6 @@ export default function InventoryPage() {
     remarks: '',
   });
 
-  const [selectedSessionId, setSelectedSessionId] = useState('');
-  const [verificationResult, setVerificationResult] = useState(null);
   const [detailTx, setDetailTx] = useState(null);
   const [histSearch, setHistSearch] = useState('');
   const [histTypeFilter, setHistTypeFilter] = useState('all');
@@ -52,9 +72,6 @@ export default function InventoryPage() {
       setProducts(invRes.data.products);
       setHistory(histRes.data.history);
       setSessions(sessRes.data.sessions);
-      if (sessRes.data.sessions.length > 0 && !selectedSessionId) {
-        setSelectedSessionId(sessRes.data.sessions[0]._id);
-      }
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load inventory');
     } finally {
@@ -98,49 +115,17 @@ export default function InventoryPage() {
           remarks: opForm.remarks,
         });
         setSuccessMsg(`Marked as ${opForm.statusChoice} successfully.`);
-      } else {
-        const epcList = [
-          ...new Set(
-            opForm.epc
-              .split(/[\s,]+/)
-              .map((s) => s.trim().toUpperCase())
-              .filter(Boolean)
-          ),
-        ];
-        if (opForm.type === 'stock-out') {
-          const targetQty = Number(opForm.quantity) || 0;
-          if (targetQty <= 0) {
-            setError('Please enter a valid Quantity greater than 0.');
-            return;
-          }
-          if (epcList.length !== targetQty) {
-            setError(
-              `Please scan ${targetQty} unique RFID tag(s) to match Quantity (${epcList.length}/${targetQty} scanned).`
-            );
-            return;
-          }
-        }
-        const payload =
-          opForm.type === 'adjustment'
-            ? { productId: opForm.productId, newQuantity: Number(opForm.newQuantity), reference: opForm.reference, remarks: opForm.remarks }
-            : {
-                productId: opForm.productId,
-                quantity: Number(opForm.quantity),
-                reference: opForm.reference,
-                remarks: opForm.remarks,
-                ...(opForm.type === 'stock-out' && epcList.length > 0 ? { epcs: epcList } : {}),
-                ...(opForm.type === 'stock-in' && epcList.length > 0 ? { epcs: epcList } : {}),
-              };
-        const { data } = await api.post(`/inventory/${opForm.type}`, payload);
-        setSuccessMsg(`Inventory ${opForm.type.replace('-', ' ')} recorded successfully.`);
-        if (opForm.type === 'stock-in' && data?.generatedEpcs?.length > 0) {
-          setStockInPrintModal({
-            product: data.product,
-            epcs: data.generatedEpcs,
-          });
-        }
+      } else if (opForm.type === 'adjustment') {
+        await api.post('/inventory/adjustment', {
+          productId: opForm.productId,
+          newQuantity: Number(opForm.newQuantity),
+          reference: opForm.reference,
+          remarks: opForm.remarks,
+        });
+        setSuccessMsg('Inventory adjustment recorded successfully.');
       }
       setOpForm((prev) => ({ ...prev, epc: '', reference: '', remarks: '' }));
+      setShowReturnModal(false);
       loadData();
     } catch (err) {
       setError(err.response?.data?.message || 'Stock operation failed');
@@ -162,33 +147,87 @@ export default function InventoryPage() {
   const safePage = Math.min(page, totalPages);
   const paginatedHistory = filteredHistory.slice((safePage - 1) * pageSize, safePage * pageSize);
 
-  const handleVerify = async (confirmAdjustments = false, overrideScope) => {
-    if (!selectedSessionId) return;
-    setError('');
-    setSuccessMsg('');
-    try {
-      const { data } = await api.post('/inventory/verification', {
-        scanSessionId: selectedSessionId,
-        confirmAdjustments,
-        scope: overrideScope || verifyScope,
-      });
-      setVerificationResult(data);
-      if (confirmAdjustments) {
-        setSuccessMsg('Discrepancies confirmed and inventory quantities adjusted.');
-        loadData();
-      }
-    } catch (err) {
-      setError(err.response?.data?.message || 'Verification failed');
-    }
-  };
-
-  if (loading) return <LoadingSpinner />;
+  if (loading && activeTab !== 'audit') return <LoadingSpinner />;
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      <div>
-        <h1 className="text-lg sm:text-2xl font-bold text-slate-900">Inventory & Verify</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          {activeTab !== 'home' && (
+            <button
+              type="button"
+              onClick={() => switchTab('home')}
+              className="btn-secondary py-1.5 px-3 text-xs inline-flex items-center gap-1.5"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Back
+            </button>
+          )}
+          <h1 className="text-lg sm:text-2xl font-bold text-slate-900">
+            {activeTab === 'audit' ? 'Audit' : 'Inventory'}
+          </h1>
+        </div>
       </div>
+
+      {activeTab === 'home' ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <button
+            type="button"
+            onClick={() => switchTab('inventory')}
+            className="card p-5 text-left hover:border-[#5A010E]/35 hover:shadow-md transition-all group flex flex-col justify-between gap-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="h-12 w-12 rounded-2xl bg-[#F2E6D4] text-[#5A010E] flex items-center justify-center shrink-0">
+                <Boxes className="h-6 w-6" />
+              </div>
+              <span className="rounded-full bg-[#FAF6F0] border border-[#5A010E]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#5A010E]">
+                {summary?.totalUnits ?? 0} Unit(s)
+              </span>
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900 group-hover:text-[#5A010E] transition-colors">
+                Inventory
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Manage customer returns, verify RFID stock counts & view stock movement history.
+              </p>
+            </div>
+            <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs font-semibold text-[#5A010E]">
+              <span>Open Inventory</span>
+              <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition-transform" />
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => switchTab('audit')}
+            className="card p-5 text-left hover:border-[#5A010E]/35 hover:shadow-md transition-all group flex flex-col justify-between gap-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="h-12 w-12 rounded-2xl bg-[#F2E6D4] text-[#5A010E] flex items-center justify-center shrink-0">
+                <ShieldCheck className="h-6 w-6" />
+              </div>
+              <span className="rounded-full bg-[#FAF6F0] border border-[#5A010E]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#5A010E]">
+                {sessions.length} Session(s)
+              </span>
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900 group-hover:text-[#5A010E] transition-colors">
+                Audit
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Run floor & rack RFID audits, compare morning vs current scans & export audit reports.
+              </p>
+            </div>
+            <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs font-semibold text-[#5A010E]">
+              <span>Open Audit</span>
+              <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition-transform" />
+            </div>
+          </button>
+        </div>
+      ) : activeTab === 'audit' ? (
+        <AuditPage embedded />
+      ) : (
+        <>
 
       <ErrorAlert message={error} onClose={() => setError('')} />
       {successMsg && (
@@ -197,52 +236,125 @@ export default function InventoryPage() {
         </div>
       )}
 
-      {summary && (
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      {summary ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
+          <div className="lg:col-span-7 grid grid-cols-2 gap-3 sm:gap-4 content-start">
             <StatCard title="Available Stock Units" value={summary.totalUnits} subtitle={`${summary.totalProducts} active products`} icon={Boxes} color="emerald" />
             <StatCard title="Sold Units" value={summary.soldTotal || 0} color="blue" />
             <StatCard title="Returned Units" value={summary.returnedTotal || 0} color="indigo" />
             <StatCard title="Low Stock Items" value={summary.lowStockCount} color="rose" />
           </div>
+
+          {/* Customer Return Launcher Card (matches Billing's New Bill card) */}
+          <div className="lg:col-span-5 flex">
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setSuccessMsg('');
+                setScannedTagInfo(null);
+                setScannerReadyMsg('');
+                setShowReturnModal(true);
+              }}
+              className="card p-5 text-left hover:border-[#5A010E]/35 hover:shadow-md transition-all group flex flex-col justify-between gap-4 w-full"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="h-12 w-12 rounded-2xl bg-[#F2E6D4] text-[#5A010E] flex items-center justify-center shrink-0">
+                  <RotateCcw className="h-6 w-6" />
+                </div>
+                <span className="rounded-full bg-[#FAF6F0] border border-[#5A010E]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#5A010E]">
+                  {summary?.returnedTotal || 0} Return(s)
+                </span>
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900 group-hover:text-[#5A010E] transition-colors">
+                  Customer Return
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Scan returned RFID tag(s) or select product to restock good items or record damaged stock.
+                </p>
+              </div>
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs font-semibold text-[#5A010E]">
+                <span>Start Customer Return</span>
+                <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <button
+            type="button"
+            onClick={() => {
+              setError('');
+              setSuccessMsg('');
+              setScannedTagInfo(null);
+              setScannerReadyMsg('');
+              setShowReturnModal(true);
+            }}
+            className="card p-5 text-left hover:border-[#5A010E]/35 hover:shadow-md transition-all group flex flex-col justify-between gap-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="h-12 w-12 rounded-2xl bg-[#F2E6D4] text-[#5A010E] flex items-center justify-center shrink-0">
+                <RotateCcw className="h-6 w-6" />
+              </div>
+              <span className="rounded-full bg-[#FAF6F0] border border-[#5A010E]/15 px-2.5 py-0.5 text-[11px] font-bold text-[#5A010E]">
+                0 Return(s)
+              </span>
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900 group-hover:text-[#5A010E] transition-colors">
+                Customer Return
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Scan returned RFID tag(s) or select product to restock good items or record damaged stock.
+              </p>
+            </div>
+            <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs font-semibold text-[#5A010E]">
+              <span>Start Customer Return</span>
+              <ArrowRight className="h-4 w-4 group-hover:translate-x-0.5 transition-transform" />
+            </div>
+          </button>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-        {/* Stock Operations */}
-        <div className="card p-4 sm:p-5 space-y-4">
-          <h2 className="text-base font-semibold text-slate-900">Stock Operation</h2>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onClick={() => setOpForm({ ...opForm, type: 'stock-in' })}
-              className={`${opForm.type === 'stock-in' ? 'btn-primary' : 'btn-secondary'} px-2 py-2 text-[11px] sm:text-xs justify-center whitespace-nowrap`}
+      {/* Customer Return Modal */}
+      {showReturnModal &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6"
+            onClick={() => setShowReturnModal(false)}
+          >
+            <div
+              className="bg-white rounded-2xl border border-[#5A010E]/15 shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
             >
-              <ArrowDownLeft className="h-3.5 w-3.5 shrink-0" /> Stock In
-            </button>
-            <button
-              type="button"
-              onClick={() => setOpForm({ ...opForm, type: 'stock-out' })}
-              className={`${opForm.type === 'stock-out' ? 'btn-primary' : 'btn-secondary'} px-2 py-2 text-[11px] sm:text-xs justify-center whitespace-nowrap`}
-            >
-              <ArrowUpRight className="h-3.5 w-3.5 shrink-0" /> Stock Out
-            </button>
-            <button
-              type="button"
-              onClick={() => setOpForm({ ...opForm, type: 'return' })}
-              className={`${opForm.type === 'return' ? 'btn-primary' : 'btn-secondary'} px-2 py-2 text-[11px] sm:text-xs justify-center whitespace-nowrap`}
-            >
-              <RotateCcw className="h-3.5 w-3.5 shrink-0" /> Return
-            </button>
-          </div>
+              <div className="px-5 py-4 border-b border-[#E6DCD0]/80 bg-[#FAF6F0] flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2.5">
+                  <div className="h-8 w-8 rounded-lg bg-[#5A010E] text-[#F2E6D4] flex items-center justify-center shrink-0">
+                    <RotateCcw className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900">Customer Return</h2>
+                    <p className="text-[11px] text-slate-500">Scan returned RFID tag or select product to restock</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowReturnModal(false)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
 
-          <form onSubmit={handleStockOperation} className="space-y-3">
+              <form onSubmit={handleStockOperation} className="flex-1 overflow-y-auto p-5 space-y-3.5">
             <div>
               <label className="text-xs font-medium text-slate-700">
-                Product {opForm.epc.trim() && (opForm.type === 'return' || opForm.type === 'stock-out') ? '(Optional if EPC scanned)' : '*'}
+                Product {opForm.epc.trim() && opForm.type === 'return' ? '(Optional if EPC scanned)' : '*'}
               </label>
               <select
-                required={!opForm.epc.trim() || (opForm.type !== 'return' && opForm.type !== 'stock-out')}
+                required={!opForm.epc.trim() || opForm.type !== 'return'}
                 className="input-field mt-1"
                 value={opForm.productId}
                 onChange={(e) => setOpForm({ ...opForm, productId: e.target.value })}
@@ -255,7 +367,7 @@ export default function InventoryPage() {
                 ))}
               </select>
             </div>
-            {(opForm.type === 'stock-out' || opForm.type === 'return') && (
+            {opForm.type === 'return' && (
               <div>
                 <label className="text-xs font-medium text-slate-700">
                   RFID Tag EPC (Scan tag to auto-identify)
@@ -326,22 +438,6 @@ export default function InventoryPage() {
                     <Radio className="h-3.5 w-3.5" /> {scanningEpc ? 'Scanning...' : 'Scan'}
                   </button>
                 </div>
-                {opForm.type === 'stock-out' && (
-                  <p className="mt-1 text-[11px] font-semibold text-slate-600">
-                    Scanned:{' '}
-                    <span className="text-[#5A010E]">
-                      {
-                        new Set(
-                          opForm.epc
-                            .split(/[\s,]+/)
-                            .map((s) => s.trim().toUpperCase())
-                            .filter(Boolean)
-                        ).size
-                      }{' '}
-                      / {Number(opForm.quantity) || 0} tag(s)
-                    </span>
-                  </p>
-                )}
                 {scannerReadyMsg && (
                   <p className="mt-1.5 text-[11px] font-medium text-[#5A010E]">{scannerReadyMsg}</p>
                 )}
@@ -418,181 +514,75 @@ export default function InventoryPage() {
                 />
               </div>
             </div>
-            <button type="submit" className="btn-primary w-full">
-              Submit {opForm.type.replace('-', ' ')}
-            </button>
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShowReturnModal(false)}
+                className="btn-secondary py-2 px-4 text-xs"
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary py-2 px-5 text-xs">
+                Submit Return
+              </button>
+            </div>
           </form>
         </div>
-
-        {/* Inventory Verification */}
-        <div className="card p-4 sm:p-5 space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">RFID Inventory Verification</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Compare expected system stock against tags detected in an RFID scan session.
-              </p>
-            </div>
-            <div className="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200/80 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setVerifyScope('scanned');
-                  if (selectedSessionId && verificationResult) handleVerify(false, 'scanned');
-                }}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
-                  verifyScope === 'scanned'
-                    ? 'bg-[#5A010E] text-[#F2E6D4]'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Scanned Only
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setVerifyScope('all');
-                  if (selectedSessionId && verificationResult) handleVerify(false, 'all');
-                }}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
-                  verifyScope === 'all'
-                    ? 'bg-[#5A010E] text-[#F2E6D4]'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Full Shop
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
-            <select
-              className="input-field min-w-0 flex-1 text-xs sm:text-sm truncate"
-              value={selectedSessionId}
-              onChange={(e) => setSelectedSessionId(e.target.value)}
-            >
-              <option value="">Select scan session...</option>
-              {sessions.map((s) => {
-                const names = s.productNames || [];
-                const prodLabel =
-                  names.length > 0
-                    ? ` • ${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''}`
-                    : '';
-                const dateShort = new Date(s.startedAt).toLocaleString('en-IN', {
-                  day: '2-digit',
-                  month: 'short',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                });
-                return (
-                  <option key={s._id} value={s._id}>
-                    {dateShort} — {s.uniqueTagsCount} tag(s){prodLabel}
-                  </option>
-                );
-              })}
-            </select>
-            <button
-              type="button"
-              onClick={() => handleVerify(false)}
-              disabled={!selectedSessionId}
-              className="btn-primary w-full sm:w-auto justify-center shrink-0"
-            >
-              <ClipboardCheck className="h-4 w-4" /> Verify
-            </button>
-          </div>
-
-          {verificationResult && (
-            <div className="space-y-3 pt-3 border-t border-slate-100">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center text-xs">
-                <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5">
-                  <span className="block text-[11px] font-medium text-slate-500">Expected</span>
-                  <span className="text-lg font-extrabold text-slate-900">
-                    {verificationResult.summary.expectedTotal}
-                  </span>
-                </div>
-                <div className="rounded-xl bg-emerald-50/80 border border-emerald-200 p-2.5">
-                  <span className="block text-[11px] font-medium text-emerald-700">Scanned</span>
-                  <span className="text-lg font-extrabold text-emerald-700">
-                    {verificationResult.summary.scannedTotal}
-                  </span>
-                </div>
-                <div className="rounded-xl bg-rose-50/80 border border-rose-200 p-2.5">
-                  <span className="block text-[11px] font-medium text-rose-700">Missing</span>
-                  <span className="text-lg font-extrabold text-rose-700">
-                    {verificationResult.summary.missingTotal}
-                  </span>
-                </div>
-                <div className="rounded-xl bg-amber-50/80 border border-amber-200 p-2.5">
-                  <span className="block text-[11px] font-medium text-amber-700">Unknown</span>
-                  <span className="text-lg font-extrabold text-amber-700">
-                    {verificationResult.summary.unknownTagsCount}
-                  </span>
-                </div>
-              </div>
-
-              <div className="max-h-52 overflow-y-auto rounded-xl border border-slate-200/80 divide-y divide-slate-100 text-xs bg-white">
-                {verificationResult.comparison.map((c) => (
-                  <div key={c.productId} className="px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50/70">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-slate-900 truncate">{c.productName}</p>
-                      {c.SKU && <p className="text-[10px] font-mono text-slate-400">{c.SKU}</p>}
-                    </div>
-                    <div className="flex items-center gap-2.5 shrink-0">
-                      <span className="font-mono font-semibold text-slate-700">
-                        {c.scannedQuantity}/{c.expectedQuantity}
-                      </span>
-                      <StatusBadge status={c.status} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {verificationResult.comparison.some((c) => c.discrepancy !== 0) && (
-                <button
-                  onClick={() => handleVerify(true)}
-                  className="btn-primary bg-amber-600 hover:bg-amber-700 w-full text-xs justify-center py-2.5"
-                >
-                  Confirm & Apply Stock Adjustments
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
+      </div>,
+      document.body
+    )}
 
       {/* Search & Filter Stock Movement History */}
-      <div className="card p-3 sm:p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-        <div className="relative flex-1">
-          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+      <div className="card p-3 sm:p-3.5 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+        <div className="relative w-full lg:w-64 shrink-0">
+          <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search movements by product, reference, or remarks..."
+            placeholder="Search product, ref, remarks..."
             value={histSearch}
             onChange={(e) => {
               setHistSearch(e.target.value);
               setPage(1);
             }}
-            className="input-field pl-9"
+            className="input-field pl-8 py-1.5 text-xs"
           />
         </div>
-        <select
-          value={histTypeFilter}
-          onChange={(e) => {
-            setHistTypeFilter(e.target.value);
-            setPage(1);
-          }}
-          className="input-field sm:w-48"
-        >
-          <option value="all">All Types ({history.length})</option>
-          <option value="stock_in">Stock In</option>
-          <option value="sale">Sale / Checkout</option>
-          <option value="return">Return</option>
-          <option value="exchange">Exchange</option>
-          <option value="damaged">Damaged</option>
-          <option value="missing">Missing</option>
-          <option value="stock_out">Stock Out</option>
-          <option value="adjustment">Adjustment</option>
-        </select>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {[
+            { value: 'all', label: `All (${history.length})` },
+            { value: 'stock_in', label: 'Stock In' },
+            { value: 'sale', label: 'Sale' },
+            { value: 'return', label: 'Return' },
+            { value: 'exchange', label: 'Exchange' },
+            { value: 'damaged', label: 'Damaged' },
+            { value: 'missing', label: 'Missing' },
+            { value: 'stock_out', label: 'Stock Out' },
+            { value: 'adjustment', label: 'Adjustment' },
+          ].map((tab) => {
+            const count =
+              tab.value === 'all'
+                ? history.length
+                : history.filter((h) => h.transactionType === tab.value).length;
+            const active = histTypeFilter === tab.value;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                onClick={() => {
+                  setHistTypeFilter(tab.value);
+                  setPage(1);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors whitespace-nowrap border ${
+                  active
+                    ? 'bg-[#5A010E] text-[#F2E6D4] border-[#5A010E] shadow-2xs'
+                    : 'bg-[#FAF6F0]/60 text-slate-600 border-[#E6DCD0] hover:bg-[#F2E6D4]/60 hover:text-[#5A010E]'
+                }`}
+              >
+                {tab.value === 'all' ? tab.label : `${tab.label}${count > 0 ? ` (${count})` : ''}`}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Mobile Transaction History (Zero Horizontal Scroll) */}
@@ -687,84 +677,6 @@ export default function InventoryPage() {
         onPageChange={setPage}
       />
 
-      {stockInPrintModal &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6"
-            onClick={() => setStockInPrintModal(null)}
-          >
-            <div
-              className={`bg-white rounded-2xl w-full p-5 sm:p-6 shadow-2xl space-y-4 ${
-                stockInPrintModal.epcs.length > 1 ? 'max-w-3xl' : 'max-w-md'
-              }`}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                <h2 className="text-lg font-bold text-slate-900">
-                  New Stock Tags ({stockInPrintModal.epcs.length}{' '}
-                  {stockInPrintModal.epcs.length === 1 ? 'Label' : 'Labels'})
-                </h2>
-                <span className="rounded-full bg-[#F2E6D4] px-2.5 py-0.5 text-xs font-mono font-semibold text-[#5A010E]">
-                  {stockInPrintModal.product?.SKU}
-                </span>
-              </div>
-
-              <div
-                className={`max-h-[65vh] overflow-y-auto pr-1 grid gap-2.5 ${
-                  stockInPrintModal.epcs.length >= 3
-                    ? 'grid-cols-2 sm:grid-cols-3'
-                    : stockInPrintModal.epcs.length === 2
-                    ? 'grid-cols-1 sm:grid-cols-2'
-                    : 'grid-cols-1'
-                }`}
-              >
-                {stockInPrintModal.epcs.map((epc, idx) => (
-                  <div
-                    key={epc}
-                    className="rounded-xl border border-dashed border-[#5A010E]/25 bg-[#FAF6F0]/60 p-2.5 text-center space-y-1.5"
-                  >
-                    {stockInPrintModal.epcs.length > 1 && (
-                      <span className="inline-block rounded-full bg-[#5A010E] px-2 py-0.5 text-[9px] font-bold text-[#F2E6D4]">
-                        Tag {idx + 1} of {stockInPrintModal.epcs.length}
-                      </span>
-                    )}
-                    <div className="flex justify-center bg-white p-1.5 rounded-lg border border-slate-100 w-fit mx-auto">
-                      <QRCodeSVG
-                        value={JSON.stringify({
-                          name: stockInPrintModal.product?.productName,
-                          sku: stockInPrintModal.product?.SKU,
-                          epc,
-                        })}
-                        size={stockInPrintModal.epcs.length > 1 ? 68 : 96}
-                      />
-                    </div>
-                    <p className="font-bold text-xs text-slate-900 truncate">
-                      {stockInPrintModal.product?.productName}
-                    </p>
-                    <p className="text-[10px] font-mono text-slate-500">
-                      SKU: {stockInPrintModal.product?.SKU}
-                    </p>
-                    <p className="font-mono text-[9px] bg-white rounded border border-slate-200 px-1.5 py-0.5 text-slate-700 break-all leading-tight">
-                      {epc}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                <button type="button" onClick={() => setStockInPrintModal(null)} className="btn-secondary">
-                  Close
-                </button>
-                <button type="button" onClick={() => window.print()} className="btn-primary">
-                  <Printer className="h-4 w-4" /> Print{' '}
-                  {stockInPrintModal.epcs.length > 1 ? `All (${stockInPrintModal.epcs.length})` : 'Label'}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
-
       <DetailModal
         open={Boolean(detailTx)}
         title={detailTx?.productId?.productName || 'Stock Movement Details'}
@@ -784,6 +696,8 @@ export default function InventoryPage() {
             : []
         }
       />
+        </>
+      )}
     </div>
   );
 }

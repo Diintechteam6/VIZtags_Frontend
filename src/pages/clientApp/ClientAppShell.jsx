@@ -1,0 +1,208 @@
+import React, { useEffect, useState } from 'react';
+import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
+import { LoadingSpinner } from '../../components/Common';
+import {
+  Layers,
+  Package,
+  Boxes,
+  Tags,
+  User,
+  LogOut,
+  Download,
+} from 'lucide-react';
+
+const NAV_ITEMS = [
+  { to: '/client/app/layout', label: 'Layout', icon: Layers },
+  { to: '/client/app/products', label: 'Products', icon: Package },
+  { to: '/client/app/inventory', label: 'Inventory', icon: Boxes },
+  { to: '/client/app/rfid', label: 'RFID', icon: Tags },
+  { to: '/client/app/profile', label: 'Profile', icon: User },
+];
+
+export default function ClientAppShell() {
+  const { sessions, loading, logout } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [installPrompt, setInstallPrompt] = useState(null);
+
+  useEffect(() => {
+    const handler = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  if (loading) return <LoadingSpinner text="Loading VIZTags App..." />;
+
+  const user = sessions?.client;
+  if (!user) {
+    return <Navigate to="/client/app/login" replace />;
+  }
+
+  const businessName = user.clientId?.businessName || user.name || 'My Store';
+  const currentTab =
+    NAV_ITEMS.find((item) => location.pathname.startsWith(item.to)) || NAV_ITEMS[0];
+
+  const handleLogout = async () => {
+    await logout('client');
+    navigate('/client/app/login', { replace: true });
+  };
+
+  const handleInstall = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    setInstallPrompt(null);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F2E6D4]/40 text-slate-900 flex flex-col md:flex-row">
+      {/* Desktop / Laptop Sidebar */}
+      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-[#5A010E] text-[#F2E6D4] z-30 shadow-xl">
+        <div className="px-5 py-5 border-b border-white/10 flex items-center gap-3">
+          <img
+            src="/viztags-logo.jpg"
+            alt="VIZTags"
+            className="h-10 w-10 rounded-xl object-cover bg-white p-0.5 shrink-0"
+          />
+          <div className="min-w-0">
+            <p className="text-sm font-extrabold tracking-tight text-white truncate">VizTags</p>
+            <p className="text-[11px] text-[#F5C542] font-medium truncate">{businessName}</p>
+          </div>
+        </div>
+
+        <nav className="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm transition-all ${
+                    isActive
+                      ? 'bg-[#F5C542] text-[#5A010E] font-bold shadow-sm'
+                      : 'font-medium text-[#F2E6D4]/85 hover:bg-white/10 hover:text-white'
+                  }`
+                }
+              >
+                <Icon className="h-4.5 w-4.5 shrink-0" />
+                <span>{item.label}</span>
+              </NavLink>
+            );
+          })}
+        </nav>
+
+        <div className="p-3 border-t border-white/10 space-y-2">
+          {installPrompt && (
+            <button
+              type="button"
+              onClick={handleInstall}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold text-white transition-colors"
+            >
+              <Download className="h-3.5 w-3.5" /> Install PWA
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-[#F2E6D4]/85 hover:bg-white/10 hover:text-white transition-colors"
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            <span>Logout</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile & Tablet Top App Bar */}
+      <header className="md:hidden sticky top-0 z-30 h-14 bg-[#5A010E] text-[#F2E6D4] px-4 flex items-center justify-between shadow-md">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src="/viztags-logo.jpg"
+            alt="VIZTags"
+            className="h-8 w-8 rounded-lg object-cover bg-white p-0.5 shrink-0"
+          />
+          <div className="min-w-0">
+            <h1 className="text-sm font-bold text-white leading-tight truncate">
+              {currentTab.label}
+            </h1>
+            <p className="text-[10px] text-[#F2E6D4]/75 truncate">{businessName}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {installPrompt && (
+            <button
+              type="button"
+              onClick={handleInstall}
+              className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1.5 text-[11px] font-semibold text-white"
+            >
+              <Download className="h-3.5 w-3.5" /> Install
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => navigate('/client/app/profile')}
+            className="h-8 w-8 rounded-full bg-[#F5C542] text-[#5A010E] text-xs font-extrabold flex items-center justify-center"
+            title="Profile"
+          >
+            {(user.name || 'C').charAt(0).toUpperCase()}
+          </button>
+        </div>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="flex-1 md:pl-64 pb-24 md:pb-8 flex flex-col min-h-screen">
+        {/* Desktop Top Header Bar (matches main VizTags theme) */}
+        <header className="hidden md:flex sticky top-0 z-20 h-14 bg-[#FAF6F0]/95 backdrop-blur border-b border-[#E6DCD0] px-6 items-center justify-between shrink-0">
+          <span className="text-sm font-bold text-[#5A010E]">{currentTab.label}</span>
+          <button
+            type="button"
+            onClick={() => navigate('/client/app/profile')}
+            className="rounded-full bg-[#F5C542] text-[#5A010E] px-3.5 py-1 text-xs font-bold shadow-2xs hover:brightness-95 transition"
+          >
+            {user.name || businessName}
+          </button>
+        </header>
+
+        <div className="max-w-5xl w-full mx-auto p-4 sm:p-6 flex-1">
+          <Outlet />
+        </div>
+      </main>
+
+      {/* Mobile & Tablet Bottom Navigation */}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E6DCD0] shadow-[0_-4px_20px_rgba(90,1,14,0.06)]">
+        <div className="grid grid-cols-5 h-16 max-w-lg mx-auto">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) =>
+                  `flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
+                    isActive ? 'text-[#5A010E]' : 'text-slate-400 hover:text-slate-700'
+                  }`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <span
+                      className={`px-3 py-1 rounded-full transition-colors ${
+                        isActive ? 'bg-[#F5C542]/30 text-[#5A010E]' : ''
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <span>{item.label}</span>
+                  </>
+                )}
+              </NavLink>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}

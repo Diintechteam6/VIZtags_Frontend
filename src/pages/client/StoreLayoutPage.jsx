@@ -27,6 +27,7 @@ export default function StoreLayoutPage() {
   const navigate = useNavigate();
   const isRackView = location.pathname.startsWith('/client/tools/rack');
   const [products, setProducts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [tags, setTags] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -55,20 +56,27 @@ export default function StoreLayoutPage() {
   const [editingGroup, setEditingGroup] = useState(null); // { oldFloor, oldRack, products } when renaming/moving an entire rack
   const [rackForm, setRackForm] = useState({
     floor: '',
+    almera: '',
+    rackCount: 10,
     rackLocation: '',
-    productId: '',
+    categoryId: '',
   });
+  const [showQuickCat, setShowQuickCat] = useState(false);
+  const [quickCatName, setQuickCatName] = useState('');
+  const [quickCatSaving, setQuickCatSaving] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
     setError('');
     try {
-      const [pRes, tRes] = await Promise.all([
+      const [pRes, tRes, cRes] = await Promise.all([
         api.get('/products', { params: { status: 'active' } }),
         api.get('/rfid-tags', { params: { status: 'active' } }),
+        api.get('/categories'),
       ]);
       setProducts(pRes.data.products || []);
       setTags(tRes.data.tags || []);
+      setCategories(cRes.data.categories || []);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load store layout data');
     } finally {
@@ -170,10 +178,13 @@ export default function StoreLayoutPage() {
 
   const openAssignModal = (preset = {}) => {
     setEditingGroup(null);
+    setShowQuickCat(false);
     setRackForm({
       floor: preset.floor || '',
+      almera: preset.almera || '',
+      rackCount: preset.rackCount || 10,
       rackLocation: preset.rackLocation || '',
-      productId: preset.productId || '',
+      categoryId: preset.categoryId || '',
     });
     setShowRackModal(true);
   };
@@ -181,30 +192,56 @@ export default function StoreLayoutPage() {
   const openEditGroupModal = (grp) => {
     const oldFloor = grp.floor === 'Unassigned Floor' ? '' : grp.floor;
     const oldRack = grp.rack === 'Unassigned Rack' ? '' : grp.rack;
+    const parts = oldRack.split(/\s*-\s*/);
+    const parsedAlmera = parts.length >= 2 && /^(almera|almirah|alm\b|cabinet)/i.test(parts[0]) ? parts[0].trim() : '';
+    const parsedRack = parsedAlmera ? parts.slice(1).join(' - ').trim() : oldRack;
     setEditingGroup({ oldFloor, oldRack, products: grp.products });
+    setShowQuickCat(false);
     setRackForm({
       floor: oldFloor,
-      rackLocation: oldRack,
-      productId: '',
+      almera: parsedAlmera,
+      rackCount: 1,
+      rackLocation: parsedRack,
+      categoryId: '',
     });
     setShowRackModal(true);
+  };
+
+  const handleQuickAddCategory = async () => {
+    const name = quickCatName.trim();
+    if (!name) return;
+    setQuickCatSaving(true);
+    setError('');
+    try {
+      const { data } = await api.post('/categories', { categoryName: name });
+      const created = data.category;
+      await loadData();
+      if (created?._id) setRackForm((prev) => ({ ...prev, categoryId: created._id }));
+      setQuickCatName('');
+      setShowQuickCat(false);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to add category');
+    } finally {
+      setQuickCatSaving(false);
+    }
   };
 
   const handleSaveRack = async (e) => {
     e.preventDefault();
     const cleanFloor = rackForm.floor.trim();
-    const cleanRack = rackForm.rackLocation.trim();
+    const cleanAlmera = rackForm.almera.trim();
 
-    if (!cleanRack) {
-      setError('Rack name is required');
-      return;
-    }
+    if (editingGroup) {
+      const rawRack = rackForm.rackLocation.trim();
+      const cleanRack = cleanAlmera && rawRack ? `${cleanAlmera} - ${rawRack}` : rawRack;
+      if (!cleanRack) {
+        setError('Rack name is required');
+        return;
+      }
 
-    setSaving(true);
-    setError('');
-    try {
-      if (editingGroup) {
-        // Rename / move entire rack group & its products
+      setSaving(true);
+      setError('');
+      try {
         setCustomRacks((prev) => {
           const filtered = prev.filter(
             (r) =>
@@ -232,32 +269,51 @@ export default function StoreLayoutPage() {
           );
           await loadData();
         }
-      } else {
-        // Create rack definition locally so even empty racks stay visible
-        setCustomRacks((prev) => {
-          const exists = prev.some(
+        setShowRackModal(false);
+        setEditingGroup(null);
+      } catch (err) {
+        setError(err.response?.data?.message || 'Failed to save rack location');
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
+    if (!cleanAlmera) {
+      setError('Almera name is required');
+      return;
+    }
+    const totalRacks = Math.min(200, Math.max(1, Number(rackForm.rackCount) || 1));
+    const catObj = categories.find((c) => String(c._id) === String(rackForm.categoryId));
+    const categoryName = catObj?.categoryName || '';
+
+    setSaving(true);
+    setError('');
+    try {
+      setCustomRacks((prev) => {
+        const next = [...prev];
+        for (let i = 1; i <= totalRacks; i += 1) {
+          const rackLoc = `${cleanAlmera} - Rack ${i}`;
+          const exists = next.some(
             (r) =>
               (r.floor || '').toLowerCase() === cleanFloor.toLowerCase() &&
-              (r.rackLocation || '').toLowerCase() === cleanRack.toLowerCase()
+              (r.rackLocation || '').toLowerCase() === rackLoc.toLowerCase()
           );
-          if (exists) return prev;
-          return [...prev, { floor: cleanFloor, rackLocation: cleanRack }];
-        });
-
-        // If a product was selected, update its floor & rackLocation in backend
-        if (rackForm.productId) {
-          await api.put(`/products/${rackForm.productId}`, {
-            floor: cleanFloor,
-            rackLocation: cleanRack,
-          });
-          await loadData();
+          if (!exists) {
+            next.push({
+              floor: cleanFloor,
+              rackLocation: rackLoc,
+              categoryId: rackForm.categoryId || '',
+              categoryName,
+            });
+          }
         }
-      }
-
+        return next;
+      });
       setShowRackModal(false);
       setEditingGroup(null);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to save rack location');
+      setError(err.response?.data?.message || 'Failed to save almera & racks');
     } finally {
       setSaving(false);
     }
@@ -606,127 +662,114 @@ export default function StoreLayoutPage() {
         </select>
       </div>
 
-      {/* Store Layout Rack Cards */}
+      {/* Store Layout Table */}
       {rackGroups.length > 0 ? (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {rackGroups.map((grp) => {
-            const totalUnits = grp.products.reduce((sum, p) => sum + Number(p.totalQuantity || 0), 0);
-            const isUnassigned = grp.rack === 'Unassigned Rack' && grp.floor === 'Unassigned Floor';
-            return (
-              <div key={grp.key} className="card overflow-hidden flex flex-col">
-                <div className="px-4 py-3 border-b border-slate-100 bg-[#FAF6F0]/75 flex items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-[#5A010E] text-[#F2E6D4] px-2.5 py-1 text-xs font-bold">
-                      <Layers className="h-3.5 w-3.5" /> {grp.rack}
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-white border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
-                      <Building2 className="h-3 w-3 text-[#5A010E]" /> {grp.floor}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="text-[11px] text-slate-500 font-semibold mr-1">
-                      {grp.products.length} item(s) • <strong className="text-[#5A010E]">{totalUnits} qty</strong>
-                    </span>
-                    {!isUnassigned && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => openEditGroupModal(grp)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:bg-white hover:text-[#5A010E]"
-                          title="Edit Rack / Floor"
-                        >
-                          <Edit2 className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteRackGroup(grp)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:bg-white hover:text-rose-600"
-                          title="Delete Rack"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {grp.products.length > 0 ? (
-                  <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
-                    {grp.products.map((p) => (
-                      <div
-                        key={p._id}
-                        className="px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50/70"
-                      >
-                        <div className="flex items-center gap-3 min-w-0 flex-1">
-                          {p.image ? (
-                            <img
-                              src={p.image}
-                              alt={p.productName}
-                              className="h-10 w-10 rounded-lg object-cover border border-slate-200 shrink-0"
-                            />
-                          ) : (
-                            <div className="h-10 w-10 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
-                              <Package className="h-4 w-4" />
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-slate-900 truncate">{p.productName}</p>
-                            <p className="font-mono text-[11px] text-slate-500">{p.SKU}</p>
+        <div className="card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#FAF6F0] text-[11px] font-bold uppercase text-slate-600 border-b border-slate-200">
+                <tr>
+                  <th className="px-4 py-3 whitespace-nowrap">Rack / Almera</th>
+                  <th className="px-4 py-3 whitespace-nowrap">Floor</th>
+                  <th className="px-4 py-3">Products</th>
+                  <th className="px-4 py-3 whitespace-nowrap text-center">Total Qty</th>
+                  <th className="px-4 py-3 whitespace-nowrap text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rackGroups.map((grp) => {
+                  const totalUnits = grp.products.reduce((sum, p) => sum + Number(p.totalQuantity || 0), 0);
+                  const isUnassigned = grp.rack === 'Unassigned Rack' && grp.floor === 'Unassigned Floor';
+                  return (
+                    <tr key={grp.key} className="hover:bg-slate-50/70 align-top">
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#5A010E] text-[#F2E6D4] px-2.5 py-1 text-xs font-bold">
+                          <Layers className="h-3.5 w-3.5" /> {grp.rack}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-white border border-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
+                          <Building2 className="h-3 w-3 text-[#5A010E]" /> {grp.floor}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        {grp.products.length > 0 ? (
+                          <div className="space-y-1.5">
+                            {grp.products.map((p) => (
+                              <div key={p._id} className="flex items-center justify-between gap-2 rounded-lg bg-[#FAF6F0]/60 border border-slate-100 px-2.5 py-1.5">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  {p.image ? (
+                                    <img
+                                      src={p.image}
+                                      alt={p.productName}
+                                      className="h-7 w-7 rounded-md object-cover border border-slate-200 shrink-0"
+                                    />
+                                  ) : (
+                                    <div className="h-7 w-7 rounded-md bg-white border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                                      <Package className="h-3.5 w-3.5" />
+                                    </div>
+                                  )}
+                                  <div className="min-w-0">
+                                    <p className="font-semibold text-slate-900 truncate">{p.productName}</p>
+                                    <p className="font-mono text-[10px] text-slate-400">{p.SKU}</p>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <span className="font-bold text-[#5A010E] bg-white border border-slate-200 px-2 py-0.5 rounded text-[11px]">
+                                    {p.totalQuantity} qty
+                                  </span>
+                                  {!isUnassigned && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleUnassignProduct(p)}
+                                      className="p-1 rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                      title="Remove from Rack"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
                           </div>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="text-xs font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-md mr-1">
-                            {p.totalQuantity} qty
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openAssignModal({
-                                productId: p._id,
-                                floor: p.floor || '',
-                                rackLocation: p.rackLocation || '',
-                              })
-                            }
-                            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-[#5A010E]"
-                            title="Edit Product Rack / Floor"
-                          >
-                            <Edit2 className="h-3.5 w-3.5" />
-                          </button>
-                          {!isUnassigned && (
+                        ) : (
+                          <span className="text-slate-400 italic">Empty rack (no products assigned)</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-center">
+                        <span className="font-bold text-slate-900 block">{totalUnits} qty</span>
+                        <span className="text-[10px] text-slate-400">{grp.products.length} item(s)</span>
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap text-right">
+                        {!isUnassigned ? (
+                          <div className="inline-flex items-center gap-1">
                             <button
                               type="button"
-                              onClick={() => handleUnassignProduct(p)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                              title="Remove from Rack"
+                              onClick={() => openEditGroupModal(grp)}
+                              className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-[#FAF6F0] hover:text-[#5A010E]"
+                              title="Edit Rack / Floor"
+                            >
+                              <Edit2 className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteRackGroup(grp)}
+                              className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                              title="Delete Rack"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="p-6 text-center text-xs text-slate-400 space-y-2">
-                    <p>No products assigned to this rack yet.</p>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openAssignModal({
-                          floor: grp.floor === 'Unassigned Floor' ? '' : grp.floor,
-                          rackLocation: grp.rack === 'Unassigned Rack' ? '' : grp.rack,
-                        })
-                      }
-                      className="btn-secondary py-1 px-3 text-[11px] mx-auto"
-                    >
-                      <Plus className="h-3 w-3" /> Assign Product
-                    </button>
-                  </div>
-                )}
-              </div>
-            );
-          })}
+                          </div>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : (
         <div className="card p-10 text-center text-sm text-slate-500">
@@ -745,14 +788,14 @@ export default function StoreLayoutPage() {
             }}
           >
             <div
-              className="bg-white rounded-2xl border border-[#5A010E]/15 shadow-2xl w-full max-w-md p-5 space-y-4"
+              className="bg-white rounded-2xl border border-[#5A010E]/15 shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="px-5 py-4 border-b border-slate-100 bg-[#FAF6F0] flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-2">
                   <Layers className="h-4 w-4 text-[#5A010E]" />
                   <h2 className="text-base font-bold text-slate-900">
-                    {editingGroup ? 'Edit Rack & Floor' : 'Create Rack Product'}
+                    {editingGroup ? 'Edit Floor, Almera & Rack' : 'Assign Almera & Racks'}
                   </h2>
                 </div>
                 <button
@@ -761,51 +804,111 @@ export default function StoreLayoutPage() {
                     setShowRackModal(false);
                     setEditingGroup(null);
                   }}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
-              <form onSubmit={handleSaveRack} className="space-y-3">
-                <div>
-                  <label className="text-xs font-semibold text-slate-700">Floor</label>
-                  <input
-                    placeholder="e.g., Ground Floor, 1st Floor, 2nd Floor"
-                    className="input-field mt-1"
-                    value={rackForm.floor}
-                    onChange={(e) => setRackForm({ ...rackForm, floor: e.target.value })}
-                  />
+              <form onSubmit={handleSaveRack} className="flex-1 overflow-y-auto p-5 space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700">Floor</label>
+                    <input
+                      placeholder="e.g., Floor 1, Ground"
+                      className="input-field mt-1 text-xs"
+                      value={rackForm.floor}
+                      onChange={(e) => setRackForm({ ...rackForm, floor: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-700">Almera Name *</label>
+                    <input
+                      required={!editingGroup}
+                      placeholder="e.g., Almera 1, A1"
+                      className="input-field mt-1 text-xs"
+                      value={rackForm.almera}
+                      onChange={(e) => setRackForm({ ...rackForm, almera: e.target.value })}
+                    />
+                  </div>
+                  {editingGroup ? (
+                    <div>
+                      <label className="text-xs font-semibold text-slate-700">Rack Name *</label>
+                      <input
+                        required
+                        placeholder="e.g., Rack 1, Rack 2"
+                        className="input-field mt-1 text-xs"
+                        value={rackForm.rackLocation}
+                        onChange={(e) => setRackForm({ ...rackForm, rackLocation: e.target.value })}
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="text-xs font-semibold text-slate-700">Total Racks *</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="200"
+                        required
+                        placeholder="e.g., 10 or 50"
+                        className="input-field mt-1 text-xs"
+                        value={rackForm.rackCount}
+                        onChange={(e) => setRackForm({ ...rackForm, rackCount: e.target.value })}
+                      />
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <label className="text-xs font-semibold text-slate-700">Rack Name *</label>
-                  <input
-                    required
-                    placeholder="e.g., Rack A-1, Saree Rack 2"
-                    className="input-field mt-1"
-                    value={rackForm.rackLocation}
-                    onChange={(e) => setRackForm({ ...rackForm, rackLocation: e.target.value })}
-                  />
-                </div>
+
                 {!editingGroup && (
                   <div>
-                    <label className="text-xs font-semibold text-slate-700">Assign Product (optional)</label>
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-slate-700">Product Category (Optional)</label>
+                      <button
+                        type="button"
+                        onClick={() => setShowQuickCat((v) => !v)}
+                        className="text-[11px] font-semibold text-[#5A010E] hover:underline inline-flex items-center gap-1"
+                      >
+                        <Plus className="h-3 w-3" /> Add Category
+                      </button>
+                    </div>
                     <select
-                      className="input-field mt-1"
-                      value={rackForm.productId}
-                      onChange={(e) => setRackForm({ ...rackForm, productId: e.target.value })}
+                      className="input-field mt-1 text-xs"
+                      value={rackForm.categoryId}
+                      onChange={(e) => setRackForm({ ...rackForm, categoryId: e.target.value })}
                     >
-                      <option value="">-- Create empty rack only --</option>
-                      {products.map((p) => (
-                        <option key={p._id} value={p._id}>
-                          {p.productName} ({p.SKU})
-                        </option>
-                      ))}
+                      <option value="">All Categories ({categories.length})</option>
+                      {categories
+                        .filter((c) => !c.parentCategoryId)
+                        .map((c) => (
+                          <option key={c._id} value={c._id}>
+                            {c.categoryName}
+                          </option>
+                        ))}
                     </select>
+
+                    {showQuickCat && (
+                      <div className="mt-2 flex items-center gap-2 rounded-xl border border-[#E6DCD0] bg-[#FAF6F0]/70 p-2.5">
+                        <input
+                          type="text"
+                          placeholder="New category name..."
+                          className="input-field bg-white py-1.5 text-xs flex-1"
+                          value={quickCatName}
+                          onChange={(e) => setQuickCatName(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          disabled={quickCatSaving || !quickCatName.trim()}
+                          onClick={handleQuickAddCategory}
+                          className="btn-primary py-1.5 px-3 text-xs shrink-0"
+                        >
+                          {quickCatSaving ? 'Saving...' : 'Save'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                   <button
                     type="button"
                     onClick={() => {
@@ -817,7 +920,7 @@ export default function StoreLayoutPage() {
                     Cancel
                   </button>
                   <button type="submit" disabled={saving} className="btn-primary py-2 px-5 text-xs">
-                    <CheckCircle2 className="h-3.5 w-3.5" /> {saving ? 'Saving...' : 'Save Location'}
+                    <CheckCircle2 className="h-3.5 w-3.5" /> {saving ? 'Saving...' : 'Save Almera & Racks'}
                   </button>
                 </div>
               </form>

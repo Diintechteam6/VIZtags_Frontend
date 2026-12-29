@@ -35,6 +35,13 @@ import StorePage from './pages/client/StorePage';
 import StoreLayoutPage from './pages/client/StoreLayoutPage';
 import NotificationsPage from './pages/client/NotificationsPage';
 import BusinessSettingsPage from './pages/client/BusinessSettingsPage';
+import ClientAppLoginPage from './pages/clientApp/ClientAppLoginPage';
+import ClientAppShell from './pages/clientApp/ClientAppShell';
+import AppLayoutPage from './pages/clientApp/AppLayoutPage';
+import AppProductsPage from './pages/clientApp/AppProductsPage';
+import AppInventoryPage from './pages/clientApp/AppInventoryPage';
+import AppRfidPage from './pages/clientApp/AppRfidPage';
+import AppProfilePage from './pages/clientApp/AppProfilePage';
 
 function ProtectedRoute({ children, allowedRoles, loginPath = '/login' }) {
   const auth = useAuth();
@@ -56,6 +63,18 @@ export default function App() {
           <Route path="/superadmin/login" element={<SuperAdminLoginPage />} />
           <Route path="/admin/login" element={<AdminLoginPage />} />
           <Route path="/client/login" element={<ClientLoginPage />} />
+          <Route path="/client/app/login" element={<ClientAppLoginPage />} />
+
+          {/* Separate Installable Client PWA App */}
+          <Route path="/client/app" element={<ClientAppShell />}>
+            <Route index element={<Navigate to="/client/app/layout" replace />} />
+            <Route path="layout" element={<AppLayoutPage />} />
+            <Route path="products" element={<AppProductsPage />} />
+            <Route path="inventory" element={<AppInventoryPage />} />
+            <Route path="rfid" element={<AppRfidPage />} />
+            <Route path="profile" element={<AppProfilePage />} />
+            <Route path="*" element={<Navigate to="/client/app/layout" replace />} />
+          </Route>
 
           {/* Super Admin */}
           <Route path="/superadmin" element={<ProtectedRoute allowedRoles={['superadmin']} loginPath="/superadmin/login"><SuperAdminDashboard /></ProtectedRoute>} />
@@ -84,7 +103,7 @@ export default function App() {
           <Route path="/client/printing" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><PrintingPage /></ProtectedRoute>} />
           <Route path="/client/scanning" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ScanningPage /></ProtectedRoute>} />
           <Route path="/client/inventory" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><InventoryPage /></ProtectedRoute>} />
-          <Route path="/client/audit" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><AuditPage /></ProtectedRoute>} />
+          <Route path="/client/audit" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><InventoryPage defaultTab="audit" /></ProtectedRoute>} />
           <Route path="/client/checkout" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><CheckoutPage /></ProtectedRoute>} />
           <Route path="/client/invoices" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><InvoicesPage /></ProtectedRoute>} />
           <Route path="/client/reports" element={<ProtectedRoute allowedRoles={['client', 'admin']} loginPath="/client/login"><ReportsPage /></ProtectedRoute>} />

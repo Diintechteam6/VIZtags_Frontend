@@ -1,0 +1,25 @@
+{
+  "name": "VIZTags Client App",
+  "short_name": "VIZTags",
+  "description": "Manage store layout, products, inventory stock, and RFID tags on mobile and desktop.",
+  "start_url": "/client/app",
+  "scope": "/client/app",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FAF6F0",
+  "theme_color": "#5A010E",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { LoadingSpinner, ErrorAlert, StatusBadge } from '../../components/Common';
-import { ShoppingCart, Trash2, Radio, Printer, Receipt, ScanLine, X, History, Package, Plus, UserCheck, UserPlus, Search, Calendar, Sparkles, Eye, ArrowRight } from 'lucide-react';
+import { ShoppingCart, Trash2, Radio, Printer, Receipt, ScanLine, X, History, Package, Plus, UserCheck, UserPlus, Search, Calendar, Sparkles, Eye, ArrowRight, Phone, User, Loader2 } from 'lucide-react';
 
 export default function CheckoutPage() {
   const { user } = useAuth();
@@ -73,24 +73,33 @@ export default function CheckoutPage() {
       setLookupResult(null);
       return;
     }
-    const timer = setTimeout(async () => {
-      setLookupLoading(true);
-      try {
-        const { data } = await api.get('/checkout/customer-lookup', {
-          params: { phone: lookupPhone.trim() },
-        });
-        setLookupResult(data);
-        if (data?.found && data.customer?.name && !lookupName.trim()) {
-          setLookupName(data.customer.name);
-        }
-      } catch {
-        // ignore transient lookup error
-      } finally {
-        setLookupLoading(false);
-      }
+    const timer = setTimeout(() => {
+      runCustomerLookup(lookupPhone);
     }, 300);
     return () => clearTimeout(timer);
   }, [lookupPhone, showCustomerModal]);
+
+  const runCustomerLookup = async (phoneVal = lookupPhone) => {
+    const cleaned = String(phoneVal || '').replace(/\D/g, '');
+    if (cleaned.length < 10) {
+      setLookupResult(null);
+      return;
+    }
+    setLookupLoading(true);
+    try {
+      const { data } = await api.get('/checkout/customer-lookup', {
+        params: { phone: String(phoneVal || '').trim() },
+      });
+      setLookupResult(data);
+      if (data?.found && data.customer?.name) {
+        setLookupName(data.customer.name);
+      }
+    } catch {
+      // ignore transient lookup error
+    } finally {
+      setLookupLoading(false);
+    }
+  };
 
   const openNewBillModal = () => {
     setLookupPhone(activeCustomer?.phone || '');
@@ -641,74 +650,128 @@ export default function CheckoutPage() {
             onClick={() => setShowCustomerModal(false)}
           >
             <div
-              className="bg-white rounded-2xl border border-[#5A010E]/15 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+              className="bg-white rounded-2xl border border-[#5A010E]/15 shadow-2xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-[#FAF6F0]/80 shrink-0">
-                <div className="flex items-center gap-2">
-                  <Search className="h-4 w-4 text-[#5A010E]" />
-                  <h2 className="text-base font-bold text-slate-900">New Bill</h2>
+              <div className="px-5 py-4 border-b border-[#E6DCD0]/80 flex items-center justify-between bg-[#FAF6F0] shrink-0">
+                <div className="flex items-center gap-3">
+                  <div className="h-9 w-9 rounded-xl bg-[#5A010E] text-[#F2E6D4] flex items-center justify-center shadow-xs shrink-0">
+                    <Receipt className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 leading-tight">New Bill</h2>
+                    <p className="text-[11px] text-slate-500 mt-0.5">Search by mobile number to auto-fill returning customer</p>
+                  </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowCustomerModal(false)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700"
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700 transition-colors"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
-              <form onSubmit={handleStartBilling} className="flex-1 overflow-y-auto p-5 space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <form onSubmit={handleStartBilling} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
+                <div className="rounded-xl border border-[#E6DCD0] bg-[#FAF6F0]/55 p-4 space-y-3.5">
                   <div>
-                    <label className="text-xs font-semibold text-slate-700">Customer Name</label>
-                    <input
-                      type="text"
-                      autoFocus
-                      placeholder="e.g., Amit Kumar"
-                      className="input-field mt-1"
-                      value={lookupName}
-                      onChange={(e) => setLookupName(e.target.value)}
-                    />
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-semibold text-slate-700">Customer Mobile Number</label>
+                      <span className="text-[10px] font-medium text-slate-400">10-digit number</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <Phone className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="tel"
+                          autoFocus
+                          maxLength={15}
+                          placeholder="e.g., 9876543210"
+                          className="input-field bg-white pl-9 w-full"
+                          value={lookupPhone}
+                          onChange={(e) => setLookupPhone(e.target.value.replace(/[^\d+\-\s]/g, ''))}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => runCustomerLookup(lookupPhone)}
+                        disabled={lookupLoading || lookupPhone.replace(/\D/g, '').length < 10}
+                        className="btn-primary px-4 py-2.5 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-45"
+                        title="Search customer by mobile number"
+                      >
+                        {lookupLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                        Search
+                      </button>
+                    </div>
                   </div>
+
                   <div>
-                    <label className="text-xs font-semibold text-slate-700">Customer Mobile Number</label>
-                    <input
-                      type="tel"
-                      maxLength={15}
-                      placeholder="e.g., 9876543210"
-                      className="input-field mt-1"
-                      value={lookupPhone}
-                      onChange={(e) => setLookupPhone(e.target.value.replace(/[^\d+\-\s]/g, ''))}
-                    />
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-semibold text-slate-700">Customer Name</label>
+                      {!lookupLoading && lookupResult?.found && lookupResult.customer?.name && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                          Auto-filled
+                        </span>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <User className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        placeholder="e.g., Amit Kumar"
+                        className="input-field bg-white pl-9 w-full"
+                        value={lookupName}
+                        onChange={(e) => setLookupName(e.target.value)}
+                      />
+                    </div>
                   </div>
                 </div>
 
                 {lookupLoading && (
-                  <p className="text-xs text-slate-500">Checking customer records in database...</p>
+                  <div className="flex items-center gap-2 text-xs text-slate-500 px-1">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#5A010E]" />
+                    <span>Checking customer records in database...</span>
+                  </div>
                 )}
 
-                {!lookupLoading && lookupResult && (
-                  lookupResult.found ? (
-                    <div className="space-y-3.5">
-                      <div className="rounded-xl border border-emerald-200/80 bg-gradient-to-r from-emerald-50/90 to-teal-50/40 p-3.5 space-y-2.5">
+                {!lookupLoading && lookupResult && (() => {
+                  const visitCount = lookupResult.customer?.totalVisits || lookupResult.visits?.length || 0;
+                  const isLoyalCustomer = visitCount > 2;
+                  return lookupResult.found ? (
+                    <div className="space-y-3">
+                      <div className={`rounded-xl border p-3.5 space-y-2.5 ${
+                        isLoyalCustomer
+                          ? 'border-amber-200/90 bg-gradient-to-r from-amber-50/90 via-emerald-50/50 to-teal-50/40'
+                          : 'border-emerald-200/80 bg-gradient-to-r from-emerald-50/90 to-teal-50/40'
+                      }`}>
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <div className="h-7 w-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                            <div className={`h-7 w-7 rounded-lg text-white flex items-center justify-center shrink-0 ${
+                              isLoyalCustomer ? 'bg-amber-600' : 'bg-emerald-600'
+                            }`}>
                               <UserCheck className="h-4 w-4" />
                             </div>
                             <div>
-                              <p className="text-xs font-bold text-emerald-950">
-                                Returning Customer{lookupResult.customer?.name ? ` • ${lookupResult.customer.name}` : ''}
+                              <p className="text-xs font-bold text-slate-900">
+                                {isLoyalCustomer ? 'Loyal Customer' : 'Returning Customer'}
+                                {lookupResult.customer?.name ? ` • ${lookupResult.customer.name}` : ''}
                               </p>
                               <p className="text-[10px] text-emerald-700">
                                 Verified via mobile number
                               </p>
                             </div>
                           </div>
-                          <span className="rounded-full bg-white border border-emerald-200 text-emerald-700 px-2.5 py-0.5 text-[10px] font-bold">
-                            Loyal Customer
-                          </span>
+                          {isLoyalCustomer ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-300 text-amber-800 px-2.5 py-0.5 text-[10px] font-bold">
+                              <Sparkles className="h-3 w-3" />
+                              Loyal Customer
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-white border border-emerald-200 text-emerald-700 px-2.5 py-0.5 text-[10px] font-bold">
+                              Returning ({visitCount} {visitCount === 1 ? 'visit' : 'visits'})
+                            </span>
+                          )}
                         </div>
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                           <div className="rounded-lg bg-white p-2.5 border border-emerald-100 shadow-2xs">
@@ -758,7 +821,7 @@ export default function CheckoutPage() {
                             All Visits & Purchases ({lookupResult.visits.length})
                           </p>
                         </div>
-                        <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+                        <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
                           {lookupResult.visits.map((v, idx) => (
                             <div key={v._id} className="px-3.5 py-2.5 text-xs hover:bg-slate-50/70 transition-colors">
                               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -805,7 +868,7 @@ export default function CheckoutPage() {
                       <div className="rounded-xl border border-[#5A010E]/15 bg-[#FAF6F0]/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                         <div className="space-y-1.5">
                           <span className="text-xs font-bold text-[#5A010E] flex items-center gap-1.5">
-                            <Sparkles className="h-3.5 w-3.5" /> Returning Customer Discount (₹)
+                            <Sparkles className="h-3.5 w-3.5" /> {isLoyalCustomer ? 'Loyal Customer Discount (₹)' : 'Customer Discount (₹)'}
                           </span>
                           <div className="flex flex-wrap gap-1.5">
                             {[0, 100, 250, 500, 1000].map((amt) => (
@@ -840,14 +903,15 @@ export default function CheckoutPage() {
                       <div>
                         <p className="font-bold text-amber-900">New Customer</p>
                         <p className="text-[11px] text-amber-800">
-                          No previous bills found for this name/number. Click Start Billing below to continue.
+                          No previous bills found for this mobile number. Click Start Billing below to continue.
                         </p>
                       </div>
                     </div>
-                  )
-                )}
+                  );
+                })()}
+                </div>
 
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <div className="shrink-0 px-5 py-3.5 border-t border-[#E6DCD0]/80 bg-[#FAF6F0]/70 flex items-center justify-end gap-2.5">
                   <button
                     type="button"
                     onClick={() => setShowCustomerModal(false)}
@@ -855,8 +919,9 @@ export default function CheckoutPage() {
                   >
                     Cancel
                   </button>
-                  <button type="submit" className="btn-primary py-2 px-5 text-xs">
+                  <button type="submit" className="btn-primary py-2 px-5 text-xs inline-flex items-center gap-1.5">
                     Start Billing
+                    <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 </div>
               </form>
