@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import api from '../../services/api';
 import { LoadingSpinner, ErrorAlert, StatusBadge } from '../../components/Common';
@@ -25,6 +25,9 @@ export default function AppRfidPage() {
   const [saving, setSaving] = useState(false);
   const [selectedTag, setSelectedTag] = useState(null);
   const [lookingUp, setLookingUp] = useState(false);
+  const [scannerReadyMsg, setScannerReadyMsg] = useState('');
+  const [visibleLimit, setVisibleLimit] = useState(50);
+  const searchInputRef = useRef(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -73,9 +76,15 @@ export default function AppRfidPage() {
 
   const handleLookupScan = async () => {
     const clean = search.trim().toUpperCase();
-    if (!clean) return;
+    if (!clean) {
+      setError('');
+      setScannerReadyMsg('Scanner ready — point your RFID reader at the tag to scan EPC.');
+      searchInputRef.current?.focus();
+      return;
+    }
     setLookingUp(true);
     setError('');
+    setScannerReadyMsg('');
     try {
       const { data } = await api.get('/rfid-tags/lookup', { params: { epc: clean } });
       if (data?.tag) setSelectedTag(data.tag);
@@ -115,7 +124,6 @@ export default function AppRfidPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg sm:text-xl font-bold text-slate-900">RFID Tags ({filtered.length})</h2>
-          <p className="text-xs text-slate-500">Assign RFID tags &amp; manage tag lifecycle</p>
         </div>
         <button
           type="button"
@@ -136,28 +144,41 @@ export default function AppRfidPage() {
           <div className="relative flex-1">
             <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
+              ref={searchInputRef}
               type="text"
               placeholder="Search or scan EPC, product name, SKU..."
               className="input-field pl-9 py-2 text-xs"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setScannerReadyMsg('');
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && search.trim()) {
+                  e.preventDefault();
+                  handleLookupScan();
+                }
+              }}
             />
           </div>
           <button
             type="button"
-            disabled={lookingUp || !search.trim()}
+            disabled={lookingUp}
             onClick={handleLookupScan}
-            className="btn-primary px-3 py-2 text-xs inline-flex items-center gap-1 shrink-0 disabled:opacity-45"
+            className="btn-primary px-3 py-2 text-xs inline-flex items-center gap-1 shrink-0"
           >
             <Radio className="h-3.5 w-3.5" /> {lookingUp ? 'Scanning...' : 'Scan EPC'}
           </button>
         </div>
+        {scannerReadyMsg && (
+          <p className="text-[11px] font-medium text-[#5A010E]">{scannerReadyMsg}</p>
+        )}
         <div className="flex items-center gap-1.5 flex-wrap">
           {[
             { id: 'all', label: `All (${tags.length})` },
             { id: 'active', label: 'Active' },
             { id: 'sold', label: 'Sold' },
-            { id: 'retired', label: 'Retired' },
+            { id: 'retired', label: 'Inactive' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -176,7 +197,7 @@ export default function AppRfidPage() {
       </div>
 
       <div className="space-y-2.5">
-        {filtered.slice(0, 60).map((t) => (
+        {filtered.slice(0, visibleLimit).map((t) => (
           <button
             key={t._id}
             type="button"
@@ -203,6 +224,15 @@ export default function AppRfidPage() {
             </div>
           </button>
         ))}
+        {filtered.length > visibleLimit && (
+          <button
+            type="button"
+            onClick={() => setVisibleLimit((n) => n + 50)}
+            className="btn-secondary w-full py-2.5 text-xs justify-center"
+          >
+            Show More ({filtered.length - visibleLimit} remaining)
+          </button>
+        )}
         {filtered.length === 0 && (
           <div className="card p-8 text-center text-xs text-slate-500">No RFID tags found.</div>
         )}
@@ -338,7 +368,7 @@ export default function AppRfidPage() {
                       onClick={() => handleStatusChange(selectedTag._id, 'retired')}
                       className="btn-secondary py-1.5 px-3 text-xs flex-1 justify-center text-rose-600"
                     >
-                      Retire Tag
+                      Mark Inactive
                     </button>
                   )}
                 </div>

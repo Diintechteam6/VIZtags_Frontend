@@ -46,7 +46,6 @@ export default function AppProfilePage() {
     <div className="space-y-4 max-w-xl mx-auto">
       <div>
         <h2 className="text-lg sm:text-xl font-bold text-slate-900">Profile &amp; Settings</h2>
-        <p className="text-xs text-slate-500">Manage your account details &amp; password</p>
       </div>
 
       {/* Store & User Summary Card */}

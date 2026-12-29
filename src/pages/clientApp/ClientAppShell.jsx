@@ -166,13 +166,13 @@ export default function ClientAppShell() {
           </button>
         </header>
 
-        <div className="max-w-5xl w-full mx-auto p-4 sm:p-6 flex-1">
+        <div className="w-full p-4 sm:p-6 lg:p-8 flex-1">
           <Outlet />
         </div>
       </main>
 
       {/* Mobile & Tablet Bottom Navigation */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E6DCD0] shadow-[0_-4px_20px_rgba(90,1,14,0.06)]">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-[#E6DCD0] shadow-[0_-6px_24px_rgba(90,1,14,0.08)]">
         <div className="grid grid-cols-5 h-16 max-w-lg mx-auto">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -181,21 +181,24 @@ export default function ClientAppShell() {
                 key={item.to}
                 to={item.to}
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
+                  `relative flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
                     isActive ? 'text-[#5A010E]' : 'text-slate-400 hover:text-slate-700'
                   }`
                 }
               >
                 {({ isActive }) => (
                   <>
+                    {isActive && (
+                      <span className="absolute top-0 inset-x-4 h-0.5 rounded-b-full bg-[#5A010E]" />
+                    )}
                     <span
                       className={`px-3 py-1 rounded-full transition-colors ${
-                        isActive ? 'bg-[#F5C542]/30 text-[#5A010E]' : ''
+                        isActive ? 'bg-[#F5C542]/35 text-[#5A010E]' : ''
                       }`}
                     >
                       <Icon className="h-4 w-4" />
                     </span>
-                    <span>{item.label}</span>
+                    <span className={isActive ? 'font-bold' : ''}>{item.label}</span>
                   </>
                 )}
               </NavLink>

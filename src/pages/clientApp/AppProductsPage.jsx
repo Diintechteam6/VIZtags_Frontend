@@ -160,7 +160,6 @@ export default function AppProductsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg sm:text-xl font-bold text-slate-900">Products ({filtered.length})</h2>
-          <p className="text-xs text-slate-500">Add, edit, delete &amp; inspect product details</p>
         </div>
         <button type="button" onClick={openAdd} className="btn-primary py-2 px-3.5 text-xs">
           <Plus className="h-4 w-4" /> Add Product
