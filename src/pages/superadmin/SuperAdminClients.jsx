@@ -25,6 +25,7 @@ import {
   LogOut,
   Clock,
   ArrowLeft,
+  Eye,
 } from 'lucide-react';
 
 export default function SuperAdminClients() {
@@ -317,6 +318,17 @@ export default function SuperAdminClients() {
             >
               <BarChart3 className="h-3.5 w-3.5" /> Analyse & Activity
             </button>
+            <button
+              type="button"
+              onClick={() => setDetailTab('live')}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                detailTab === 'live'
+                  ? 'bg-[#5A010E] text-[#F2E6D4]'
+                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" /> Live Client Data
+            </button>
           </div>
         </div>
 
@@ -353,6 +365,161 @@ export default function SuperAdminClients() {
           </div>
         ) : analyticsLoading ? (
           <LoadingSpinner />
+        ) : detailTab === 'live' && clientAnalytics ? (
+          <div className="space-y-5">
+            <div className="rounded-xl border border-[#5A010E]/20 bg-[#FAF6F0] px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#5A010E] flex items-center gap-2">
+                <Eye className="h-4 w-4 shrink-0" />
+                Read-Only Monitoring — SuperAdmin sirf client ka real-time data dekh sakta hai
+              </span>
+              <span className="text-[11px] text-slate-500">
+                {clientAnalytics.products?.length || 0} products • {clientAnalytics.recentTags?.length || 0} tags
+              </span>
+            </div>
+
+            {/* Client Products (Read-Only) */}
+            <div className="card overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-100 bg-[#FAF6F0]/60 flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                  <Package className="h-3.5 w-3.5 text-[#5A010E]" /> Client Products ({clientAnalytics.products?.length || 0})
+                </h3>
+                <span className="text-[11px] text-slate-400">Latest 100</span>
+              </div>
+              {clientAnalytics.products?.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#FAF6F0] text-[11px] font-bold uppercase text-slate-600 border-b border-slate-200">
+                      <tr>
+                        <th className="px-4 py-2.5">Product</th>
+                        <th className="px-4 py-2.5">SKU</th>
+                        <th className="px-4 py-2.5">Category</th>
+                        <th className="px-4 py-2.5">Location</th>
+                        <th className="px-4 py-2.5 text-center">Stock</th>
+                        <th className="px-4 py-2.5 text-right">Price</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {clientAnalytics.products.map((p) => (
+                        <tr key={p._id} className="hover:bg-slate-50/70">
+                          <td className="px-4 py-2.5 font-semibold text-slate-900">
+                            <div className="flex items-center gap-2">
+                              {p.image ? (
+                                <img src={p.image} alt={p.productName} className="h-7 w-7 rounded object-cover border border-slate-200 shrink-0" />
+                              ) : (
+                                <div className="h-7 w-7 rounded bg-[#FAF6F0] border border-slate-200 flex items-center justify-center text-[#5A010E]/60 shrink-0">
+                                  <Package className="h-3.5 w-3.5" />
+                                </div>
+                              )}
+                              <span className="truncate max-w-[200px]">{p.productName}</span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">{p.SKU}</td>
+                          <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">
+                            {p.categoryId?.categoryName || 'Uncategorized'}
+                            {p.subCategoryId?.categoryName ? ` › ${p.subCategoryId.categoryName}` : ''}
+                          </td>
+                          <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">
+                            {[p.floor, p.rackLocation].filter(Boolean).join(' • ') || '—'}
+                          </td>
+                          <td className="px-4 py-2.5 text-center font-bold text-[#5A010E] whitespace-nowrap">
+                            {p.totalQuantity ?? 0}
+                          </td>
+                          <td className="px-4 py-2.5 text-right font-semibold text-slate-900 whitespace-nowrap">
+                            ₹{Number(p.sellingPrice || 0).toLocaleString('en-IN')}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="p-6 text-center text-xs text-slate-400 italic">No products added by this client yet.</p>
+              )}
+            </div>
+
+            {/* Client RFID Tags (Read-Only) */}
+            <div className="card overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-100 bg-[#FAF6F0]/60 flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                  <Tags className="h-3.5 w-3.5 text-[#5A010E]" /> RFID Tags ({clientAnalytics.recentTags?.length || 0})
+                </h3>
+                <span className="text-[11px] text-slate-400">Latest 100</span>
+              </div>
+              {clientAnalytics.recentTags?.length > 0 ? (
+                <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#FAF6F0] text-[11px] font-bold uppercase text-slate-600 border-b border-slate-200 sticky top-0">
+                      <tr>
+                        <th className="px-4 py-2.5">EPC Identifier</th>
+                        <th className="px-4 py-2.5">Product</th>
+                        <th className="px-4 py-2.5">Type</th>
+                        <th className="px-4 py-2.5 text-center">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {clientAnalytics.recentTags.map((t) => (
+                        <tr key={t._id} className="hover:bg-slate-50/70">
+                          <td className="px-4 py-2 font-mono text-[11px] font-semibold text-slate-800 whitespace-nowrap">{t.EPC}</td>
+                          <td className="px-4 py-2 text-slate-700 whitespace-nowrap">
+                            {t.productId?.productName || 'Unassigned'}{' '}
+                            {t.productId?.SKU ? <span className="text-slate-400 font-mono text-[10px]">({t.productId.SKU})</span> : null}
+                          </td>
+                          <td className="px-4 py-2 text-slate-500 whitespace-nowrap">{t.tagType || 'Passive UHF'}</td>
+                          <td className="px-4 py-2 text-center whitespace-nowrap">
+                            <StatusBadge status={t.status || 'active'} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="p-6 text-center text-xs text-slate-400 italic">No RFID tags found for this client.</p>
+              )}
+            </div>
+
+            {/* Recent Bills (Read-Only) */}
+            <div className="card overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-100 bg-[#FAF6F0]/60 flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+                  <Receipt className="h-3.5 w-3.5 text-[#5A010E]" /> Recent Bills ({clientAnalytics.recentInvoices?.length || 0})
+                </h3>
+                <span className="text-[11px] text-slate-400">Latest 30</span>
+              </div>
+              {clientAnalytics.recentInvoices?.length > 0 ? (
+                <div className="overflow-x-auto max-h-64 overflow-y-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#FAF6F0] text-[11px] font-bold uppercase text-slate-600 border-b border-slate-200 sticky top-0">
+                      <tr>
+                        <th className="px-4 py-2.5">Bill #</th>
+                        <th className="px-4 py-2.5">Customer</th>
+                        <th className="px-4 py-2.5">Payment</th>
+                        <th className="px-4 py-2.5 text-right">Amount</th>
+                        <th className="px-4 py-2.5 text-right">Date</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {clientAnalytics.recentInvoices.map((inv) => (
+                        <tr key={inv._id} className="hover:bg-slate-50/70">
+                          <td className="px-4 py-2 font-mono font-semibold text-slate-800 whitespace-nowrap">{inv.invoiceNumber}</td>
+                          <td className="px-4 py-2 text-slate-700 whitespace-nowrap">{inv.customerName || 'Walk-in'}</td>
+                          <td className="px-4 py-2 text-slate-500 capitalize whitespace-nowrap">{inv.paymentMethod || '—'}</td>
+                          <td className="px-4 py-2 text-right font-bold text-emerald-700 whitespace-nowrap">
+                            ₹{Number(inv.grandTotal || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td className="px-4 py-2 text-right text-slate-400 whitespace-nowrap">
+                            {new Date(inv.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="p-6 text-center text-xs text-slate-400 italic">No bills generated yet.</p>
+              )}
+            </div>
+          </div>
         ) : clientAnalytics ? (
           <div className="space-y-5">
             {/* Last Login Status Bar */}

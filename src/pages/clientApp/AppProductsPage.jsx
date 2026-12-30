@@ -13,7 +13,18 @@ import {
   Eye,
   MapPin,
   Tag,
+  ImagePlus,
 } from 'lucide-react';
+
+async function fileToCompressedImage(file) {
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('Failed to read image'));
+    reader.readAsDataURL(file);
+  });
+  return dataUrl;
+}
 
 export default function AppProductsPage() {
   const [products, setProducts] = useState([]);
@@ -32,10 +43,15 @@ export default function AppProductsPage() {
     productName: '',
     SKU: '',
     categoryId: '',
+    subCategoryId: '',
+    description: '',
+    costPrice: '',
     sellingPrice: '',
-    totalQuantity: 1,
+    totalQuantity: 0,
+    lowStockThreshold: 10,
     floor: '',
     rackLocation: '',
+    image: '',
     tagType: 'Passive UHF',
     autoGenerateTag: true,
   });
@@ -67,10 +83,15 @@ export default function AppProductsPage() {
       productName: '',
       SKU: '',
       categoryId: '',
+      subCategoryId: '',
+      description: '',
+      costPrice: '',
       sellingPrice: '',
-      totalQuantity: 1,
+      totalQuantity: 0,
+      lowStockThreshold: 10,
       floor: '',
       rackLocation: '',
+      image: '',
       tagType: 'Passive UHF',
       autoGenerateTag: true,
     });
@@ -83,10 +104,15 @@ export default function AppProductsPage() {
       productName: p.productName || '',
       SKU: p.SKU || '',
       categoryId: p.categoryId?._id || p.categoryId || '',
+      subCategoryId: p.subCategoryId?._id || p.subCategoryId || '',
+      description: p.description || '',
+      costPrice: p.costPrice ?? '',
       sellingPrice: p.sellingPrice ?? '',
       totalQuantity: p.totalQuantity ?? 0,
+      lowStockThreshold: p.lowStockThreshold ?? 10,
       floor: p.floor || '',
       rackLocation: p.rackLocation || '',
+      image: p.image || '',
       tagType: p.tagType || 'Passive UHF',
       autoGenerateTag: false,
     });
@@ -105,10 +131,15 @@ export default function AppProductsPage() {
         productName: form.productName.trim(),
         SKU: sku,
         categoryId: form.categoryId || undefined,
-        sellingPrice: Number(form.sellingPrice) || 0,
-        totalQuantity: Number(form.totalQuantity) || 0,
+        subCategoryId: form.subCategoryId || undefined,
+        description: form.description.trim(),
+        costPrice: form.costPrice === '' ? 0 : Number(form.costPrice),
+        sellingPrice: form.sellingPrice === '' ? 0 : Number(form.sellingPrice),
+        totalQuantity: form.totalQuantity === '' ? 0 : Number(form.totalQuantity),
+        lowStockThreshold: form.lowStockThreshold === '' ? 10 : Number(form.lowStockThreshold),
         floor: form.floor.trim(),
         rackLocation: form.rackLocation.trim(),
+        image: form.image || '',
         tagType: form.tagType,
         autoGenerateTag: !editingId && Boolean(form.autoGenerateTag),
       };
@@ -275,98 +306,215 @@ export default function AppProductsPage() {
             onClick={() => setShowForm(false)}
           >
             <div
-              className="bg-white rounded-2xl border border-[#5A010E]/15 shadow-2xl w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden"
+              className="bg-white rounded-2xl border border-[#5A010E]/15 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-5 py-4 border-b border-slate-100 bg-[#FAF6F0] flex items-center justify-between shrink-0">
-                <h3 className="text-sm font-bold text-slate-900">
-                  {editingId ? 'Edit Product' : 'Add New Product'}
-                </h3>
-                <button type="button" onClick={() => setShowForm(false)} className="p-1 rounded-lg text-slate-400">
+              <div className="px-5 py-3.5 border-b border-[#E6DCD0]/80 bg-[#FAF6F0] flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2.5">
+                  <div className="h-8 w-8 rounded-lg bg-[#5A010E] text-[#F2E6D4] flex items-center justify-center shrink-0">
+                    <Package className="h-4 w-4" />
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {editingId ? 'Edit Product' : 'Add New Product'}
+                  </h3>
+                </div>
+                <button type="button" onClick={() => setShowForm(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-white">
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-3">
-                <div>
-                  <label className="text-xs font-semibold text-slate-700">Product Name *</label>
-                  <input
-                    required
-                    className="input-field mt-1 text-xs"
-                    value={form.productName}
-                    onChange={(e) => setForm({ ...form, productName: e.target.value })}
-                  />
+              <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0">
+                <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs font-medium text-slate-700">Product Name *</label>
+                      <input
+                        required
+                        className="input-field mt-1 text-xs"
+                        value={form.productName}
+                        onChange={(e) => setForm({ ...form, productName: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-slate-700">SKU *</label>
+                      <input
+                        placeholder="Auto if blank"
+                        className="input-field mt-1 font-mono uppercase text-xs"
+                        value={form.SKU}
+                        onChange={(e) => setForm({ ...form, SKU: e.target.value.toUpperCase() })}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs font-medium text-slate-700">Category</label>
+                      <select
+                        className="input-field mt-1 text-xs"
+                        value={form.categoryId}
+                        onChange={(e) => setForm({ ...form, categoryId: e.target.value, subCategoryId: '' })}
+                      >
+                        <option value="">Uncategorized</option>
+                        {categories
+                          .filter((c) => !c.parentCategoryId)
+                          .map((c) => (
+                            <option key={c._id} value={c._id}>{c.categoryName}</option>
+                          ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-slate-700">Sub-Category</label>
+                      <select
+                        disabled={!form.categoryId}
+                        className="input-field mt-1 text-xs disabled:opacity-60"
+                        value={form.subCategoryId}
+                        onChange={(e) => setForm({ ...form, subCategoryId: e.target.value })}
+                      >
+                        <option value="">{form.categoryId ? '-- Optional Sub-Category --' : '-- Select Category First --'}</option>
+                        {categories
+                          .filter((c) => String(c.parentCategoryId?._id || c.parentCategoryId) === String(form.categoryId))
+                          .map((sc) => (
+                            <option key={sc._id} value={sc._id}>{sc.categoryName}</option>
+                          ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="text-xs font-medium text-slate-700">Floor</label>
+                      <input
+                        placeholder="e.g., Ground Floor, 1st Floor"
+                        className="input-field mt-1 text-xs"
+                        value={form.floor}
+                        onChange={(e) => setForm({ ...form, floor: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-slate-700">Rack Location</label>
+                      <input
+                        placeholder="e.g., Almera 1 - Rack 2"
+                        className="input-field mt-1 text-xs"
+                        value={form.rackLocation}
+                        onChange={(e) => setForm({ ...form, rackLocation: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-slate-700">Tag Type</label>
+                      <select
+                        className="input-field mt-1 text-xs"
+                        value={form.tagType}
+                        onChange={(e) => setForm({ ...form, tagType: e.target.value })}
+                      >
+                        <option value="Passive UHF">Passive UHF</option>
+                        <option value="HF">HF</option>
+                        <option value="LF">LF</option>
+                        <option value="Active">Active</option>
+                        <option value="Semi-passive">Semi-passive</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div>
+                      <label className="text-xs font-medium text-slate-700">Cost Price</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        className="input-field mt-1 text-xs"
+                        value={form.costPrice}
+                        onChange={(e) => setForm({ ...form, costPrice: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-slate-700">Selling Price</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        className="input-field mt-1 text-xs"
+                        value={form.sellingPrice}
+                        onChange={(e) => setForm({ ...form, sellingPrice: e.target.value })}
+                      />
+                    </div>
+                    {!editingId && (
+                      <div>
+                        <label className="text-xs font-medium text-slate-700">Initial Qty</label>
+                        <input
+                          type="number"
+                          min="0"
+                          placeholder="0"
+                          className="input-field mt-1 text-xs"
+                          value={form.totalQuantity}
+                          onChange={(e) => setForm({ ...form, totalQuantity: e.target.value === '' ? '' : Number(e.target.value) })}
+                        />
+                      </div>
+                    )}
+                    <div>
+                      <label className="text-xs font-medium text-slate-700">Low Stock Min</label>
+                      <input
+                        type="number"
+                        min="0"
+                        placeholder="10"
+                        className="input-field mt-1 text-xs"
+                        value={form.lowStockThreshold}
+                        onChange={(e) => setForm({ ...form, lowStockThreshold: e.target.value === '' ? '' : Number(e.target.value) })}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+                    <div>
+                      <label className="text-xs font-medium text-slate-700">Product Image</label>
+                      <div className="mt-1 flex items-center gap-2.5">
+                        {form.image ? (
+                          <div className="relative h-10 w-10 rounded-xl border border-slate-200 overflow-hidden bg-slate-50 shrink-0">
+                            <img src={form.image} alt="Product" className="h-full w-full object-cover" />
+                            <button
+                              type="button"
+                              onClick={() => setForm({ ...form, image: '' })}
+                              className="absolute top-0.5 right-0.5 rounded-full bg-white/90 p-0.5 text-rose-600 shadow"
+                            >
+                              <X className="h-2.5 w-2.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="h-10 w-10 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-slate-400 shrink-0">
+                            <ImagePlus className="h-4 w-4" />
+                          </div>
+                        )}
+                        <label className="flex-1 cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 truncate">
+                          <span>{form.image ? 'Change Image' : 'Upload Image (PNG/JPG)'}</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              try {
+                                const dataUrl = await fileToCompressedImage(file);
+                                setForm((prev) => ({ ...prev, image: dataUrl }));
+                              } catch (err) {
+                                setError(err.message);
+                              }
+                              e.target.value = '';
+                            }}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium text-slate-700">Description</label>
+                      <input
+                        placeholder="Optional short description..."
+                        className="input-field mt-1 text-xs"
+                        value={form.description}
+                        onChange={(e) => setForm({ ...form, description: e.target.value })}
+                      />
+                    </div>
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700">SKU</label>
-                    <input
-                      placeholder="Auto if blank"
-                      className="input-field mt-1 text-xs uppercase"
-                      value={form.SKU}
-                      onChange={(e) => setForm({ ...form, SKU: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700">Selling Price (₹) *</label>
-                    <input
-                      type="number"
-                      min="0"
-                      required
-                      className="input-field mt-1 text-xs"
-                      value={form.sellingPrice}
-                      onChange={(e) => setForm({ ...form, sellingPrice: e.target.value })}
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700">Category</label>
-                    <select
-                      className="input-field mt-1 text-xs"
-                      value={form.categoryId}
-                      onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
-                    >
-                      <option value="">Uncategorized</option>
-                      {categories
-                        .filter((c) => !c.parentCategoryId)
-                        .map((c) => (
-                          <option key={c._id} value={c._id}>{c.categoryName}</option>
-                        ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700">Quantity</label>
-                    <input
-                      type="number"
-                      min="0"
-                      disabled={Boolean(editingId)}
-                      className="input-field mt-1 text-xs disabled:opacity-60"
-                      value={form.totalQuantity}
-                      onChange={(e) => setForm({ ...form, totalQuantity: e.target.value })}
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700">Floor</label>
-                    <input
-                      placeholder="e.g., Floor 1"
-                      className="input-field mt-1 text-xs"
-                      value={form.floor}
-                      onChange={(e) => setForm({ ...form, floor: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-semibold text-slate-700">Rack / Almera</label>
-                    <input
-                      placeholder="e.g., Almera 1 - Rack 2"
-                      className="input-field mt-1 text-xs"
-                      value={form.rackLocation}
-                      onChange={(e) => setForm({ ...form, rackLocation: e.target.value })}
-                    />
-                  </div>
-                </div>
-                <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+
+                <div className="px-5 py-3.5 border-t border-[#E6DCD0]/80 bg-[#FAF6F0]/70 flex justify-end gap-2 shrink-0">
                   <button type="button" onClick={() => setShowForm(false)} className="btn-secondary py-2 px-4 text-xs">
                     Cancel
                   </button>

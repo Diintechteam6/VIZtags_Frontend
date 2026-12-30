@@ -1564,26 +1564,33 @@ export default function ProductsPage() {
         pageSize={pageSize}
         onPageChange={setPage}
       />
+        </>
+      )}
 
       {/* Product Modal */}
       {showProdModal &&
         createPortal(
           <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/55 p-4 sm:p-6">
-            <div className="bg-white rounded-2xl max-w-2xl w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
-              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
-                <h2 className="text-lg font-bold text-slate-900">
-                  {editingId ? 'Edit Product' : 'Add New Product'}
-                </h2>
+            <div className="bg-white rounded-2xl border border-[#5A010E]/15 max-w-2xl w-full shadow-2xl max-h-[90vh] flex flex-col overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-[#E6DCD0]/80 bg-[#FAF6F0] flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2.5">
+                  <div className="h-8 w-8 rounded-lg bg-[#5A010E] text-[#F2E6D4] flex items-center justify-center shrink-0">
+                    <Package className="h-4 w-4" />
+                  </div>
+                  <h2 className="text-base font-bold text-slate-900">
+                    {editingId ? 'Edit Product' : 'Add New Product'}
+                  </h2>
+                </div>
                 <button
                   type="button"
                   onClick={() => setShowProdModal(false)}
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-slate-700"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
               <form onSubmit={handleSaveProduct} className="flex-1 flex flex-col min-h-0">
-                <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+                <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-medium text-slate-700">Product Name *</label>
@@ -1671,11 +1678,11 @@ export default function ProductsPage() {
                   </select>
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="text-xs font-medium text-slate-700">Floor</label>
                   <input
-                    placeholder="e.g., 1st Floor"
+                    placeholder="e.g., Ground Floor, 1st Floor"
                     className="input-field mt-1"
                     value={prodForm.floor}
                     onChange={(e) => setProdForm({ ...prodForm, floor: e.target.value })}
@@ -1684,14 +1691,12 @@ export default function ProductsPage() {
                 <div>
                   <label className="text-xs font-medium text-slate-700">Rack Location</label>
                   <input
-                    placeholder="e.g., Rack A-1"
+                    placeholder="e.g., Almera 1 - Rack 2"
                     className="input-field mt-1"
                     value={prodForm.rackLocation}
                     onChange={(e) => setProdForm({ ...prodForm, rackLocation: e.target.value })}
                   />
                 </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-medium text-slate-700">Tag Type</label>
                   <select
@@ -1816,7 +1821,7 @@ export default function ProductsPage() {
                 </div>
               </div>
                 </div>
-              <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/70 flex justify-end gap-2 shrink-0">
+              <div className="px-5 py-3.5 border-t border-[#E6DCD0]/80 bg-[#FAF6F0]/70 flex justify-end gap-2 shrink-0">
                 <button type="button" onClick={() => setShowProdModal(false)} className="btn-secondary">
                   Cancel
                 </button>
@@ -2087,8 +2092,6 @@ export default function ProductsPage() {
             </div>
           </div>,
         document.body
-      )}
-        </>
       )}
 
       {/* Stock In / Stock Out Modal */}
